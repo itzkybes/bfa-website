@@ -107,10 +107,13 @@ season BFA corrections are stored directly in `2023.json` with a
 `bfa_historical_override` source marker—there is no separate early-2023 file.
 
 **Manual BFA score overrides are protected.** Values marked
-`bfa_historical_override`, along with unmarked legacy scores, are preserved by
-routine generation. Automatically generated Sleeper totals carry a source
-marker and can be refreshed by the weekly sync when Sleeper posts scoring
-corrections.
+`bfa_historical_override`, along with unmarked legacy scores, are always
+preserved by both full-season and single-week generation. Automatically
+generated Sleeper totals carry a source marker and can be refreshed when
+Sleeper posts scoring corrections. The destructive `--refresh-scores` option
+has been removed. Team totals and selected-starter player scores remain
+separate sources; the generators do not repeatedly enforce equality between
+them.
 
 Player-level weekly stats (such as Top Performances and Bust of the Week) also
 use the selected starters and their aligned `starters_points` values. Raw
@@ -343,6 +346,7 @@ The files in `static/season_matchups/` are the canonical source for team
 scoring across all seasons. The app does not fall back to live Sleeper matchup
 totals when a season file or week is missing. Only weeks present in the
 season's JSON are available to the scoring pipeline.
+Each generated season is capped at its configured final playoff week (`playoffEnd`).
 
 ### File structure
 
@@ -370,61 +374,41 @@ stored directly in the same year file and always take precedence in the app.
 
 ### Regenerating the files
 
-The full generator discovers the league's historical seasons by following
-`previous_league_id`, then discovers later seasons through Sleeper's
-user-leagues endpoint. Its manual regeneration mode can rebuild selected
-season files; do not use that mode for the scheduled weekly sync.
+The Admin page at `/admin/generate-season-matchups` remains the manual
+full-season generator. It produces copyable JSON but does not write files.
+It refreshes generated Sleeper totals while preserving BFA overrides and
+unmarked legacy scores. It only fetches weeks through each season's configured
+final playoff week.
 
-Run it with Node 22 or later:
+The Node generator can also rebuild all discovered seasons or selected years:
 
 ```bash
 node scripts/regenerate-season-matchups.mjs
-```
-
-To regenerate selected seasons only:
-
-```bash
 node scripts/regenerate-season-matchups.mjs 2025 2026
 ```
 
-The full generator fetches matchup weeks from Sleeper and stores selected
-starter IDs with their matching `starters_points` values for player-level
-statistics. Team totals use Sleeper `custom_points`, then Sleeper `points`, and
-fall back to the aligned starter sum only when neither team-level total exists.
-Explicit BFA historical overrides and unmarked legacy score values are
-preserved unless a deliberate forced refresh is requested.
+Use the per-week mode when you only want to update one completed week:
 
-### Automatic refresh
+```bash
+node scripts/regenerate-season-matchups.mjs --week 2026 5
+```
 
-The **Sync season matchup files** GitHub Actions workflow runs weekly
-(Mondays at 09:20 UTC) and can also be started manually from the repository's
-Actions tab. It runs `node scripts/regenerate-season-matchups.mjs --current-week`.
-That mode reads Sleeper's current `settings.leg`, fetches only the immediately
-preceding completed week, and changes only that week key in the current season
-JSON. Automatically generated totals are refreshed from the latest Sleeper
-response; unmarked legacy scores and explicit BFA overrides remain protected.
-The workflow stages only modified files under `static/season_matchups/`.
+### Automatic weekly refresh
 
-No local machine or manual Vercel update is required for the scheduled refresh:
-the workflow commits updated JSON files to GitHub, and the connected Vercel
-project deploys from the repository as usual.
+The **Sync season matchup files** GitHub Actions workflow runs every Monday at
+09:20 UTC, after the BFA week closes at 2:59 AM Eastern. It runs
+`node scripts/regenerate-season-matchups.mjs --current-week`, which reads
+Sleeper's current `settings.leg`, refreshes only the immediately preceding
+completed week, and leaves every other week untouched.
 
-### Score calculation
+The Actions workflow can also be started manually. Supply `year` and `week`
+to regenerate one completed week, or supply `years` to run the manual
+full-season generator. BFA historical overrides and unmarked legacy scores
+are always preserved; generated Sleeper totals can refresh. The generator no
+longer performs a repeated starter-sum-to-team-total comparison.
 
-For each team entry, team scoring follows this order:
-
-1. Use the explicit saved `teamAScore` / `teamBScore` value when present.
-2. Otherwise, use Sleeper `custom_points` when supplied.
-3. Otherwise, use Sleeper `points` when supplied.
-4. Only when no team total exists, sum `starters_points` after verifying that
-   it aligns with the selected `starters` IDs.
-
-Player-level records remain strictly starter-only and never use full-roster
-`player_points` / `players_points`.
-
-This keeps wins, losses, points for/against, standings, and downstream
-season aggregates on the same starter-only scoring basis.
-
+The workflow commits changed files under `static/season_matchups/`, and the
+connected Vercel project deploys from the repository as usual.
 ## Credits
 
 Built with [SvelteKit 2](https://kit.svelte.dev) + [Svelte 5](https://svelte.dev),
