@@ -316,12 +316,12 @@
         <div class="block-head"><h2 class="block-title">Most Regular-Season Wins</h2><span class="block-sub">Top 10 completed regular seasons</span></div>
         {#if singleSeasonWins.length}
           <div class="table-wrap"><table class="bfa-table">
-            <thead><tr><th>Season</th><th>Team</th><th class="col-num">W–L–T</th><th class="col-num">PF</th></tr></thead>
+            <thead><tr><th>Season</th><th>Team</th><th class="col-num">W–L</th><th class="col-num">PF</th></tr></thead>
             <tbody>{#each singleSeasonWins as row, i (row.season + '-' + row.team)}
               <tr>
                 <td>{row.season}</td>
                 <td><div class="team-cell"><img class="team-avatar small" src={avatarOrPlaceholder(row.avatar, row.team)} alt={row.team} /><div><div class="team-name-cell">{row.team}</div>{#if row.owner}<div class="team-owner-cell">{row.owner}</div>{/if}</div></div></td>
-                <td class="col-num"><span class="num">{row.wins}–{row.losses}–{row.ties}</span></td>
+                <td class="col-num"><span class="num">{row.wins}–{row.losses}</span></td>
                 <td class="col-num"><span class="num">{row.pf.toFixed(2)}</span></td>
               </tr>
             {/each}</tbody>
@@ -333,13 +333,13 @@
         <div class="block-head"><h2 class="block-title">Most Regular-Season Points For</h2><span class="block-sub">Top 10 completed regular seasons</span></div>
         {#if singleSeasonPoints.length}
           <div class="table-wrap"><table class="bfa-table">
-            <thead><tr><th>Season</th><th>Team</th><th class="col-num">PF</th><th class="col-num">W–L–T</th></tr></thead>
+            <thead><tr><th>Season</th><th>Team</th><th class="col-num">PF</th><th class="col-num">W–L</th></tr></thead>
             <tbody>{#each singleSeasonPoints as row, i (row.season + '-' + row.team)}
               <tr>
                 <td>{row.season}</td>
                 <td><div class="team-cell"><img class="team-avatar small" src={avatarOrPlaceholder(row.avatar, row.team)} alt={row.team} /><div><div class="team-name-cell">{row.team}</div>{#if row.owner}<div class="team-owner-cell">{row.owner}</div>{/if}</div></div></td>
                 <td class="col-num"><span class="num">{row.pf.toFixed(2)}</span></td>
-                <td class="col-num"><span class="num">{row.wins}–{row.losses}–{row.ties}</span></td>
+                <td class="col-num"><span class="num">{row.wins}–{row.losses}</span></td>
               </tr>
             {/each}</tbody>
           </table></div>
