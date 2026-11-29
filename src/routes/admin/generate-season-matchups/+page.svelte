@@ -2,7 +2,7 @@
 <script>
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
-  import { getSeasonsChain, getRosterMapWithOwners, getLeague, BASE_LEAGUE_ID } from '$lib/api';
+  import { getSeasonsChain, getRosterMapWithOwners, BASE_LEAGUE_ID } from '$lib/api';
   import { computeParticipantPoints } from '$lib/compute';
   import { getSeasonFormat } from '$lib/compute/seasonFormat';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
@@ -52,6 +52,13 @@
       row[scoreKey] = previousRow[scoreKey];
       if (previousRow[sourceKey]) row[sourceKey] = previousRow[sourceKey];
     }
+  }
+
+  async function fetchLeagueFresh(leagueId) {
+    const url = 'https://api.sleeper.app/v1/league/' + encodeURIComponent(leagueId);
+    const response = await fetch(url, { headers: { accept: 'application/json' } });
+    if (!response.ok) throw new Error('Sleeper league request failed for ' + leagueId + ': HTTP ' + response.status + ' ' + response.statusText);
+    return response.json();
   }
 
   async function fetchMatchupsFresh(leagueId, week) {
@@ -108,14 +115,14 @@
         if (!target) { messages = [...messages, `Skip ${yr}: no league found in chain`]; continue; }
         messages = [...messages, `Processing ${yr} (league ${target.league_id})…`];
 
-        const league = await getLeague(target.league_id);
+        const league = await fetchLeagueFresh(target.league_id);
         const seasonFormat = getSeasonFormat(yr, league?.settings);
         if (!seasonFormat) throw new Error('No BFA season format is configured for ' + yr + '.');
         const { playoffStart, playoffEnd, playoffTeams, toiletBowlTeams } = seasonFormat;
         const rosterMap = await getRosterMapWithOwners(target.league_id);
         const previous = await loadExistingSnapshot(yr);
         const currentLeg = Number(league?.settings?.leg);
-        const completedThroughWeek = target.status === 'complete'
+        const completedThroughWeek = league?.status === 'complete'
           ? playoffEnd
           : Number.isInteger(currentLeg) && currentLeg > 1 ? Math.min(currentLeg - 1, playoffEnd) : 0;
         const weeks = {};
