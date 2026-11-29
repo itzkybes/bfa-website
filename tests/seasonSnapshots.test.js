@@ -54,7 +54,7 @@ test('Sleeper points totals match the sum of saved selected-starter points', asy
     const snapshot = JSON.parse(await readFile(url, 'utf8'));
 
     for (const [week, rows] of Object.entries(snapshot)) {
-      if (!/^\\d+$/.test(week)) continue;
+      if (!/^\d+$/.test(week)) continue;
       for (const row of rows || []) {
         for (const side of ['teamA', 'teamB']) {
           const team = row[side];
