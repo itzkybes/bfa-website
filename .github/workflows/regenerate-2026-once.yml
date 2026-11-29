@@ -1,0 +1,35 @@
+name: One-time full 2026 season regeneration
+
+on:
+  push:
+    branches:
+      - team-records-all-teams
+    paths:
+      - .github/workflows/regenerate-2026-once.yml
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate all 2026 season weeks
+        run: node scripts/regenerate-season-matchups.mjs 2026
+      - name: Commit updated 2026 snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add static/season_matchups/2026.json
+          if git diff --cached --quiet; then
+            echo "2026 season snapshot is already current."
+          else
+            git commit -m "Regenerate full 2026 season matchup snapshot"
+            git push
+          fi
