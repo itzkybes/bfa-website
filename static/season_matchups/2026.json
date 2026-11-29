@@ -1746,9 +1746,7 @@
         ]
       },
       "teamAScore": 326.1,
-      "teamAScoreSource": "sleeper_points",
-      "teamBScore": 249.3,
-      "teamBScoreSource": "sleeper_points"
+      "teamBScore": 249.3
     },
     {
       "matchup_id": 2,
@@ -1808,9 +1806,7 @@
         ]
       },
       "teamAScore": 174.45,
-      "teamAScoreSource": "sleeper_points",
-      "teamBScore": 208.84,
-      "teamBScoreSource": "sleeper_points"
+      "teamBScore": 208.84
     },
     {
       "matchup_id": 3,
@@ -1870,9 +1866,7 @@
         ]
       },
       "teamAScore": 306.05,
-      "teamAScoreSource": "sleeper_points",
-      "teamBScore": 257.69,
-      "teamBScoreSource": "sleeper_points"
+      "teamBScore": 257.69
     },
     {
       "matchup_id": 4,
@@ -1932,9 +1926,7 @@
         ]
       },
       "teamAScore": 245.1,
-      "teamAScoreSource": "sleeper_points",
-      "teamBScore": 213.75,
-      "teamBScoreSource": "sleeper_points"
+      "teamBScore": 213.75
     },
     {
       "matchup_id": 5,
@@ -1994,9 +1986,7 @@
         ]
       },
       "teamAScore": 262.18,
-      "teamAScoreSource": "bfa_historical_override",
-      "teamBScore": 209.9,
-      "teamBScoreSource": "sleeper_points"
+      "teamBScore": 209.9
     },
     {
       "matchup_id": 6,
@@ -2056,9 +2046,7 @@
         ]
       },
       "teamAScore": 250.3,
-      "teamAScoreSource": "sleeper_points",
-      "teamBScore": 185.65,
-      "teamBScoreSource": "sleeper_points"
+      "teamBScore": 185.65
     },
     {
       "matchup_id": 7,
@@ -2118,9 +2106,7 @@
         ]
       },
       "teamAScore": 286.4,
-      "teamAScoreSource": "sleeper_points",
-      "teamBScore": 269.59,
-      "teamBScoreSource": "sleeper_points"
+      "teamBScore": 269.59
     }
   ],
   "6": [

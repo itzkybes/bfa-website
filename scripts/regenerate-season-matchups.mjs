@@ -11,8 +11,8 @@
  *   1. Team totals use Sleeper's team-level `custom_points` first (commissioner
  *      override), then `points` (the league-calculated total). Only if neither
  *      is supplied do we sum aligned selected-starter `starters_points`.
- *   2. Existing `teamAScore` / `teamBScore` values without an automatic
- *      source marker, including BFA overrides, are always preserved.
+ *   2. Existing saved `teamAScore` / `teamBScore` values, including BFA
+ *      overrides, are always preserved. New totals are added only when absent.
  *   3. `player_points` is NEVER written to the JSON — it can include unselected
  *      games and would corrupt per-player scoring for managers using manual
  *      game-selection. Player-level figures remain from `starters_points`.
@@ -61,28 +61,6 @@ function computeParticipantPoints(entry) {
   const points = Array.isArray(entry.starters_points) ? entry.starters_points : [];
   if (!starters.length || points.length !== starters.length) return null;
   return Math.round(points.reduce((sum, value) => sum + safeNum(value), 0) * 100) / 100;
-}
-
-/** Identify whether a saved total was generated automatically and may be refreshed. */
-function teamScoreSource(entry) {
-  for (const [field, source] of [
-    ['custom_points', 'sleeper_custom_points'],
-    ['points', 'sleeper_points'],
-  ]) {
-    const value = entry?.[field];
-    if (value == null || value === '') continue;
-    if (Number.isFinite(Number(value))) return source;
-  }
-
-  const starters = Array.isArray(entry?.starters) ? entry.starters : [];
-  const points = Array.isArray(entry?.starters_points) ? entry.starters_points : [];
-  return starters.length > 0 && points.length === starters.length ? 'starter_fallback' : null;
-}
-
-function isAutoScoreSource(source) {
-  return source === 'sleeper_custom_points' ||
-    source === 'sleeper_points' ||
-    source === 'starter_fallback';
 }
 
 async function get(url) {
@@ -273,36 +251,20 @@ async function generateSeasonJson(season) {
       const previousRow = (previous[String(week)] || []).find(
         (candidate) => String(candidate.matchup_id) === String(row.matchup_id)
       );
-      // Preserve legacy/unmarked scores as manual overrides. Totals marked
-      // as automatically generated may be refreshed from the latest Sleeper
-      // response, so weekly stat corrections flow into the snapshot.
+      // Preserve every saved total because automatic and manual scores are
+      // no longer distinguished by metadata; only missing totals are filled.
       const scoreA = computeParticipantPoints(a);
       const scoreB = computeParticipantPoints(b);
-      const sourceA = teamScoreSource(a);
-      const sourceB = teamScoreSource(b);
       const hasPriorA = previousRow && Object.prototype.hasOwnProperty.call(previousRow, 'teamAScore');
       const hasPriorB = previousRow && Object.prototype.hasOwnProperty.call(previousRow, 'teamBScore');
-      if (hasPriorA && !isAutoScoreSource(previousRow.teamAScoreSource)) {
-        row.teamAScore = previousRow.teamAScore;
-        if (previousRow.teamAScoreSource) row.teamAScoreSource = previousRow.teamAScoreSource;
-      } else if (week <= completedThroughWeek && scoreA != null) {
-        row.teamAScore = scoreA;
-        row.teamAScoreSource = sourceA;
-      } else if (hasPriorA) {
-        row.teamAScore = previousRow.teamAScore;
-        if (previousRow.teamAScoreSource) row.teamAScoreSource = previousRow.teamAScoreSource;
-      }
 
-      if (hasPriorB && !isAutoScoreSource(previousRow.teamBScoreSource)) {
-        row.teamBScore = previousRow.teamBScore;
-        if (previousRow.teamBScoreSource) row.teamBScoreSource = previousRow.teamBScoreSource;
-      } else if (week <= completedThroughWeek && scoreB != null) {
-        row.teamBScore = scoreB;
-        row.teamBScoreSource = sourceB;
-      } else if (hasPriorB) {
-        row.teamBScore = previousRow.teamBScore;
-        if (previousRow.teamBScoreSource) row.teamBScoreSource = previousRow.teamBScoreSource;
-      }
+      // Saved totals are authoritative now that source metadata is not stored.
+      // Preserve them (especially manual/BFA corrections); only fill missing totals.
+      if (hasPriorA) row.teamAScore = previousRow.teamAScore;
+      else if (week <= completedThroughWeek && scoreA != null) row.teamAScore = scoreA;
+
+      if (hasPriorB) row.teamBScore = previousRow.teamBScore;
+      else if (week <= completedThroughWeek && scoreB != null) row.teamBScore = scoreB;
       weekRows.push(row);
     }
     const rebuiltMatchupIds = new Set(weekRows.map((row) => String(row.matchup_id)));
@@ -394,38 +356,16 @@ async function syncCompletedWeek(season, week) {
 
     const scoreA = computeParticipantPoints(a);
     const scoreB = computeParticipantPoints(b);
-    const sourceA = teamScoreSource(a);
-    const sourceB = teamScoreSource(b);
     const hasPriorA = prior && Object.prototype.hasOwnProperty.call(prior, 'teamAScore');
     const hasPriorB = prior && Object.prototype.hasOwnProperty.call(prior, 'teamBScore');
 
-    // Unmarked/legacy saved totals are treated as manual overrides. Totals
-    // tagged as Sleeper/fallback-generated refresh automatically on the next
-    // scheduled sync. --refresh-scores explicitly replaces even manual totals.
-    const preservePriorA = hasPriorA && !isAutoScoreSource(prior.teamAScoreSource);
-    const preservePriorB = hasPriorB && !isAutoScoreSource(prior.teamBScoreSource);
+    // Keep all saved totals authoritative; only fill a total when no saved
+    // value exists, so manual/BFA corrections cannot be overwritten.
+    if (hasPriorA) row.teamAScore = prior.teamAScore;
+    else if (scoreA != null) row.teamAScore = scoreA;
 
-    if (preservePriorA) {
-      row.teamAScore = prior.teamAScore;
-      if (prior.teamAScoreSource) row.teamAScoreSource = prior.teamAScoreSource;
-    } else if (scoreA != null) {
-      row.teamAScore = scoreA;
-      row.teamAScoreSource = sourceA;
-    } else if (hasPriorA) {
-      row.teamAScore = prior.teamAScore;
-      if (prior.teamAScoreSource) row.teamAScoreSource = prior.teamAScoreSource;
-    }
-
-    if (preservePriorB) {
-      row.teamBScore = prior.teamBScore;
-      if (prior.teamBScoreSource) row.teamBScoreSource = prior.teamBScoreSource;
-    } else if (scoreB != null) {
-      row.teamBScore = scoreB;
-      row.teamBScoreSource = sourceB;
-    } else if (hasPriorB) {
-      row.teamBScore = prior.teamBScore;
-      if (prior.teamBScoreSource) row.teamBScoreSource = prior.teamBScoreSource;
-    }
+    if (hasPriorB) row.teamBScore = prior.teamBScore;
+    else if (scoreB != null) row.teamBScore = scoreB;
 
     for (const entry of [a, b]) {
       if (entry.custom_points != null || entry.points != null) teamTotalsFromSleeper++;
