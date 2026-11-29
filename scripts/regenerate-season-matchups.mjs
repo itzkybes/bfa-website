@@ -126,12 +126,13 @@ export function buildWeekRows(raw, {
     rows.push(row);
   }
 
+  const rebuiltMatchups = rows.length;
   const rebuiltMatchupIds = new Set(rows.map((row) => String(row.matchup_id)));
   for (const previousRow of previousRows) {
     if (!rebuiltMatchupIds.has(String(previousRow.matchup_id))) rows.push(previousRow);
   }
 
-  return { rows, teamTotalsFromSleeper, teamTotalsFromStarterFallback };
+  return { rows, rebuiltMatchups, teamTotalsFromSleeper, teamTotalsFromStarterFallback };
 }
 
 async function get(url) {
@@ -365,6 +366,7 @@ async function syncCompletedWeek(season, week, { preservePreviousScores = true }
   const previousRows = Array.isArray(existing[String(week)]) ? existing[String(week)] : [];
   const {
     rows: nextRows,
+    rebuiltMatchups,
     teamTotalsFromSleeper,
     teamTotalsFromStarterFallback,
   } = buildWeekRows(raw, {
@@ -375,7 +377,7 @@ async function syncCompletedWeek(season, week, { preservePreviousScores = true }
     preservePreviousScores,
   });
 
-  if (!nextRows.length) {
+  if (!rebuiltMatchups) {
     throw new Error(`No complete two-team matchups found for week ${week}; leaving the JSON untouched.`);
   }
 
