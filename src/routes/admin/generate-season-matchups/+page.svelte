@@ -2,7 +2,7 @@
 <script>
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
-  import { getSeasonsChain, getMatchupsForWeek, getRosterMapWithOwners, getLeague, BASE_LEAGUE_ID } from '$lib/api';
+  import { getSeasonsChain, getRosterMapWithOwners, getLeague, BASE_LEAGUE_ID } from '$lib/api';
   import { computeParticipantPoints } from '$lib/compute';
   import { getSeasonFormat } from '$lib/compute/seasonFormat';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
@@ -12,6 +12,72 @@
   let error = null;
   let messages = [];
   let outputs = [];
+
+  const AUTO_SCORE_SOURCES = new Set([
+    'sleeper_custom_points',
+    'sleeper_points',
+    'starter_fallback'
+  ]);
+
+  function teamScoreSource(entry) {
+    for (const [field, source] of [
+      ['custom_points', 'sleeper_custom_points'],
+      ['points', 'sleeper_points']
+    ]) {
+      const value = entry?.[field];
+      if (value == null || value === '') continue;
+      if (Number.isFinite(Number(value))) return source;
+    }
+    const starters = Array.isArray(entry?.starters) ? entry.starters : [];
+    const points = Array.isArray(entry?.starters_points) ? entry.starters_points : [];
+    return starters.length > 0 && points.length === starters.length ? 'starter_fallback' : null;
+  }
+
+  function applySavedScore(row, previousRow, side, score, source, completed) {
+    const scoreKey = side === 'A' ? 'teamAScore' : 'teamBScore';
+    const sourceKey = side === 'A' ? 'teamAScoreSource' : 'teamBScoreSource';
+    const hasPrevious = previousRow && Object.prototype.hasOwnProperty.call(previousRow, scoreKey);
+    // BFA-marked overrides and older unmarked scores are manual and are always preserved.
+    if (hasPrevious && !AUTO_SCORE_SOURCES.has(previousRow[sourceKey])) {
+      row[scoreKey] = previousRow[scoreKey];
+      if (previousRow[sourceKey]) row[sourceKey] = previousRow[sourceKey];
+      return;
+    }
+    if (completed && source && Number.isFinite(Number(score))) {
+      row[scoreKey] = Number(score);
+      row[sourceKey] = source;
+      return;
+    }
+    if (hasPrevious) {
+      row[scoreKey] = previousRow[scoreKey];
+      if (previousRow[sourceKey]) row[sourceKey] = previousRow[sourceKey];
+    }
+  }
+
+  async function fetchMatchupsFresh(leagueId, week) {
+    const url = 'https://api.sleeper.app/v1/league/' + encodeURIComponent(leagueId) + '/matchups/' + week;
+    const response = await fetch(url, { headers: { accept: 'application/json' } });
+    if (response.status === 404) return [];
+    if (!response.ok) {
+      throw new Error('Sleeper request failed for league ' + leagueId + ', week ' + week + ': HTTP ' + response.status + ' ' + response.statusText);
+    }
+    const data = await response.json();
+    if (!Array.isArray(data)) throw new Error('Sleeper returned an invalid matchup payload for league ' + leagueId + ', week ' + week + '.');
+    return data;
+  }
+
+  async function loadExistingSnapshot(year) {
+    const response = await fetch('/season_matchups/' + year + '.json');
+    if (response.status === 404) return {};
+    if (!response.ok) {
+      throw new Error('Could not read existing ' + year + '.json (HTTP ' + response.status + '). Refusing to overwrite unverified overrides.');
+    }
+    const snapshot = await response.json();
+    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+      throw new Error('Existing ' + year + '.json is not a valid object. Refusing to overwrite it.');
+    }
+    return snapshot;
+  }
 
   function copyJSON(jsonStr) {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -29,9 +95,7 @@
     try {
       const yearsParam = $page.url.searchParams.get('years');
       const { seasons } = await getSeasonsChain(BASE_LEAGUE_ID);
-      // Default = every COMPLETED season in the chain. The "current" in-progress
-      // season is intentionally skipped — we don't want to freeze partial data
-      // into the static snapshot. Override via `?years=2025,2026` if needed.
+      // Default = every completed season. Use ?years=2025,2026 to select seasons.
       const completedYears = seasons
         .filter((s) => s.status === 'complete' && s.season)
         .map((s) => String(s.season));
@@ -45,13 +109,18 @@
         messages = [...messages, `Processing ${yr} (league ${target.league_id})…`];
 
         const league = await getLeague(target.league_id);
-        const seasonFormat = getSeasonFormat(yr, league?.settings) ?? getSeasonFormat(2026);
+        const seasonFormat = getSeasonFormat(yr, league?.settings);
+        if (!seasonFormat) throw new Error('No BFA season format is configured for ' + yr + '.');
         const { playoffStart, playoffEnd, playoffTeams, toiletBowlTeams } = seasonFormat;
         const rosterMap = await getRosterMapWithOwners(target.league_id);
+        const previous = await loadExistingSnapshot(yr);
+        const currentLeg = Number(league?.settings?.leg);
+        const completedThroughWeek = target.status === 'complete'
+          ? playoffEnd
+          : Number.isInteger(currentLeg) && currentLeg > 1 ? Math.min(currentLeg - 1, playoffEnd) : 0;
         const weeks = {};
-        for (let week = 1; week <= 25; week++) {
-          let raw = null;
-          try { raw = await getMatchupsForWeek(target.league_id, week); } catch (e) { continue; }
+        for (let week = 1; week <= playoffEnd; week++) {
+          const raw = await fetchMatchupsFresh(target.league_id, week);
           if (!Array.isArray(raw) || !raw.length) continue;
           const byM = {};
           for (let i = 0; i < raw.length; i++) {
@@ -75,13 +144,15 @@
               rosterId: bId, name: bMeta.team_name, ownerName: bMeta.owner_name,
               avatar: bMeta.team_avatar, starters: b.starters || [], starters_points: b.starters_points
             };
-            return {
-              matchup_id: Number(mid) || mid,
-              teamA,
-              teamAScore: computeParticipantPoints(a),
-              teamB,
-              teamBScore: computeParticipantPoints(b)
-            };
+            const row = { matchup_id: Number(mid) || mid, week, teamA, teamB };
+            const previousRow = (previous[String(week)] || []).find(
+              (candidate) => String(candidate.matchup_id) === String(row.matchup_id)
+            );
+            const sourceA = teamScoreSource(a);
+            const sourceB = teamScoreSource(b);
+            applySavedScore(row, previousRow, 'A', sourceA ? computeParticipantPoints(a) : null, sourceA, week <= completedThroughWeek);
+            applySavedScore(row, previousRow, 'B', sourceB ? computeParticipantPoints(b) : null, sourceB, week <= completedThroughWeek);
+            return row;
           }).filter(Boolean);
         }
         outputs = [...outputs, {
@@ -111,7 +182,7 @@
   <header class="page-head rise">
     <div class="eyebrow">Admin · Tooling</div>
     <h1 class="page-title">Generate Season Matchups JSON</h1>
-    <p class="page-sub">Fetches matchups + roster metadata from Sleeper and produces JSON payloads mirroring <code>/season_matchups/&lt;year&gt;.json</code>. Files are NOT written — copy the JSON into GitHub. Pass <code>?years=2022,2023,2024</code> in the URL.</p>
+    <p class="page-sub">Manually regenerates full season snapshots, capped at each season’s configured final playoff week. Files are NOT written — copy the JSON into GitHub. BFA overrides and unmarked legacy scores are preserved; generated Sleeper totals can refresh. Pass <code>?years=2022,2023,2024</code> in the URL.</p>
   </header>
 
   {#if loading}
