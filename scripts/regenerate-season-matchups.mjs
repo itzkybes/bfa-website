@@ -76,7 +76,6 @@ export function buildWeekRows(raw, {
   previousRows = [],
   rosterMap = {},
   completedThroughWeek = 0,
-  preservePreviousScores = true,
 } = {}) {
   const byMatch = {};
   for (const entry of raw) {
@@ -113,10 +112,10 @@ export function buildWeekRows(raw, {
     const hasPriorA = prior && Object.prototype.hasOwnProperty.call(prior, 'teamAScore');
     const hasPriorB = prior && Object.prototype.hasOwnProperty.call(prior, 'teamBScore');
 
-    if (preservePreviousScores && hasPriorA) row.teamAScore = prior.teamAScore;
+    if (hasPriorA) row.teamAScore = prior.teamAScore;
     else if (week <= completedThroughWeek && scoreA != null) row.teamAScore = scoreA;
 
-    if (preservePreviousScores && hasPriorB) row.teamBScore = prior.teamBScore;
+    if (hasPriorB) row.teamBScore = prior.teamBScore;
     else if (week <= completedThroughWeek && scoreB != null) row.teamBScore = scoreB;
 
     for (const entry of [a, b]) {
@@ -323,7 +322,6 @@ async function generateSeasonJson(season) {
       previousRows: previousWeekRows,
       rosterMap,
       completedThroughWeek,
-      preservePreviousScores: true,
     });
     if (weekRows.length) { weeks[String(week)] = weekRows; totalMatchups += weekRows.length; }
   }
@@ -388,7 +386,6 @@ async function syncCompletedWeek(season, week) {
     previousRows,
     rosterMap,
     completedThroughWeek: finalizedThroughWeek,
-    preservePreviousScores: true,
   });
 
   if (!rebuiltMatchups) {
