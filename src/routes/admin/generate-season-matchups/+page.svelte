@@ -128,7 +128,11 @@
         const weeks = {};
         for (let week = 1; week <= playoffEnd; week++) {
           const raw = await fetchMatchupsFresh(target.league_id, week);
-          if (!Array.isArray(raw) || !raw.length) continue;
+          const previousWeekRows = Array.isArray(previous[String(week)]) ? previous[String(week)] : [];
+          if (!Array.isArray(raw) || !raw.length) {
+            if (previousWeekRows.length) weeks[String(week)] = previousWeekRows;
+            continue;
+          }
           const byM = {};
           for (let i = 0; i < raw.length; i++) {
             const m = raw[i];
@@ -136,7 +140,7 @@
             if (!byM[mid]) byM[mid] = [];
             byM[mid].push(m);
           }
-          weeks[String(week)] = Object.entries(byM).map(([mid, arr]) => {
+          const weekRows = Object.entries(byM).map(([mid, arr]) => {
             if (arr.length !== 2) return null;
             const [a, b] = arr;
             const aId = String(a.roster_id ?? '');
@@ -161,6 +165,11 @@
             applySavedScore(row, previousRow, 'B', sourceB ? computeParticipantPoints(b) : null, sourceB, week <= completedThroughWeek);
             return row;
           }).filter(Boolean);
+          const rebuiltMatchupIds = new Set(weekRows.map((row) => String(row.matchup_id)));
+          for (const previousRow of previousWeekRows) {
+            if (!rebuiltMatchupIds.has(String(previousRow.matchup_id))) weekRows.push(previousRow);
+          }
+          if (weekRows.length) weeks[String(week)] = weekRows;
         }
         outputs = [...outputs, {
           year: yr,
