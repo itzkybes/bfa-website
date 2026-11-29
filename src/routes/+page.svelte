@@ -184,6 +184,17 @@
   async function loadRecentTransactions() {
     transactionsLoading = true;
     try {
+      const rosterMapPromise = getRosterMapWithOwners(leagueId)
+        .catch(() => ({}))
+        .then((map) => {
+          rosterMap = map;
+          if (rawRecentTransactions.length) {
+            recentTransactions = rawRecentTransactions.map((transaction) =>
+              enrichTransaction(transaction, rosterMap, playersMap)
+            );
+          }
+          return map;
+        });
       const [transactions, rmap] = await Promise.all([
         getRecentTransactions(leagueId, {
           weekFrom: 1,
@@ -200,7 +211,7 @@
             }
           }
         }),
-        getRosterMapWithOwners(leagueId).catch(() => ({}))
+        rosterMapPromise
       ]);
       rawRecentTransactions = transactions;
       rosterMap = rmap;
