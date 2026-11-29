@@ -25,10 +25,10 @@
  *
  * Full-season mode is a manual operation. The scheduled workflow uses
  * --current-week; --week <year> <week> refreshes one completed week on demand.
- *  * The scheduled generator deliberately refreshes the latest completed week
- *  * only after one additional full fantasy week has passed. Manual --week runs
- *  * use the same finalization buffer; the one-off 2026 Week 5 diagnostic flag
- *  * remains restricted to that week.
+ * The scheduled generator deliberately refreshes a completed week only after
+ * one additional full fantasy week has passed. Manual --week runs use the same
+ * finalization buffer; the one-off 2026 Week 5 diagnostic flag remains restricted
+ * to that week.
  */
 
 import fs from 'node:fs/promises';
@@ -389,7 +389,7 @@ async function syncCompletedWeek(season, week, { preservePreviousScores = true }
     week,
     previousRows,
     rosterMap,
-    completedThroughWeek,
+    completedThroughWeek: finalizedThroughWeek,
     preservePreviousScores,
   });
 
@@ -411,14 +411,20 @@ async function syncCompletedWeek(season, week, { preservePreviousScores = true }
 async function syncCurrentCompletedWeek(season) {
   if (!season) throw new Error('Could not identify the current BFA season.');
   if (season.status === 'complete') {
-    console.log('No weekly refresh needed: the current BFA season is complete.');
+    console.log('No scheduled weekly refresh: the BFA season is complete.');
     return;
   }
-  const currentLeg = Number(season.current_leg);
-  const week = currentLeg - 2;
-  if (!Number.isInteger(currentLeg) || currentLeg < 3 || week < 1) {
+  const format = getSeasonFormat(season.season, {
+    playoff_week_start: season.playoff_week_start,
+    playoff_teams: season.playoff_teams,
+  }) ?? getSeasonFormat(season.season);
+  if (!format) throw new Error('No BFA season format found for ' + season.season + '.');
+
+  const week = getLatestFinalizedWeek(season, format);
+  if (week < 1) {
     throw new Error(`No week has completed the one-week finalization buffer (Sleeper current leg: ${season.current_leg ?? 'unknown'}).`);
   }
+  console.log(`  Finalization buffer: waiting one full fantasy week; refreshing week ${week}.`);
   return syncCompletedWeek(season, week);
 }
 
