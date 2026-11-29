@@ -230,7 +230,7 @@ async function generateSeasonJson(season) {
   const currentLeg = Number(season.current_leg);
   const completedThroughWeek = season.status === 'complete'
     ? format.playoffEnd
-    : Number.isInteger(currentLeg) && currentLeg > 1 ? currentLeg - 1 : 0;
+    : Number.isInteger(currentLeg) && currentLeg > 1 ? Math.min(currentLeg - 1, format.playoffEnd) : 0;
   const weeks = {};
   let totalMatchups = 0;
   // Fetch week endpoints concurrently; each season still writes a separate
@@ -312,7 +312,7 @@ async function generateSeasonJson(season) {
  */
 async function syncCompletedWeek(season, week) {
   if (!season) throw new Error('Could not identify the requested BFA season.');
-  if (!Number.isInteger(week) || week < 1 || week > 25) {
+  if (!Number.isInteger(week) || week < 1) {
     throw new Error(`Invalid matchup week: ${week}`);
   }
 
@@ -437,6 +437,10 @@ async function syncCompletedWeek(season, week) {
 /** Refresh the latest completed week of the active (anchor) season. */
 async function syncCurrentCompletedWeek(season) {
   if (!season) throw new Error('Could not identify the current BFA season.');
+  if (season.status === 'complete') {
+    console.log('No weekly refresh needed: the current BFA season is complete.');
+    return;
+  }
   const currentLeg = Number(season.current_leg);
   const week = currentLeg - 1;
   if (!Number.isInteger(currentLeg) || currentLeg < 2 || week < 1) {
