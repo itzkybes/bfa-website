@@ -1,19 +1,3 @@
-test('season snapshots do not store score-source metadata', async () => {
-  for (const year of [2022, 2023, 2024, 2025, 2026]) {
-    const url = new URL(`../static/season_matchups/${year}.json`, import.meta.url);
-    const snapshot = JSON.parse(await readFile(url, 'utf8'));
-    for (const [week, rows] of Object.entries(snapshot)) {
-      if (!Array.isArray(rows)) continue;
-      for (const row of rows) {
-        assert.ok(
-          !Object.keys(row).some((key) => key.endsWith('ScoreSource')),
-          `${year} week ${week} must not store score-source fields`
-        );
-      }
-    }
-  }
-});
-
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -79,3 +63,20 @@ test('season snapshots do not contain weeks beyond each configured playoff end',
     }
   }
 });
+
+test('season snapshots do not store score-source metadata', async () => {
+  for (const year of [2022, 2023, 2024, 2025, 2026]) {
+    const url = new URL(`../static/season_matchups/${year}.json`, import.meta.url);
+    const snapshot = JSON.parse(await readFile(url, 'utf8'));
+    for (const [week, rows] of Object.entries(snapshot)) {
+      if (!Array.isArray(rows)) continue;
+      for (const row of rows) {
+        assert.ok(
+          !Object.keys(row).some((key) => key.endsWith('ScoreSource')),
+          `${year} week ${week} must not store score-source fields`
+        );
+      }
+    }
+  }
+});
+
