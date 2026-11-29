@@ -233,8 +233,8 @@ async function generateSeasonJson(season) {
     : Number.isInteger(currentLeg) && currentLeg > 1 ? Math.min(currentLeg - 1, format.playoffEnd) : 0;
   const weeks = {};
   let totalMatchups = 0;
-  // Fetch week endpoints concurrently; each season still writes a separate
-  // file, but this avoids 25 sequential network round-trips per year.
+  // Fetch only weeks within the season format, concurrently, so stray
+  // Sleeper weeks beyond the configured playoff end are never requested.
   const weeklyResults = await Promise.all(
     Array.from({ length: format.playoffEnd }, (_, index) =>
       getMatchupsForWeek(league_id, index + 1)
@@ -246,7 +246,14 @@ async function generateSeasonJson(season) {
     // Never persist matchup rows after the season's actual final playoff week.
     if (week > format.playoffEnd) continue;
     const raw = weeklyResults[index];
-    if (!Array.isArray(raw) || !raw.length) continue;
+    const previousWeekRows = Array.isArray(previous[String(week)]) ? previous[String(week)] : [];
+    if (!Array.isArray(raw) || !raw.length) {
+      if (previousWeekRows.length) {
+        weeks[String(week)] = previousWeekRows;
+        totalMatchups += previousWeekRows.length;
+      }
+      continue;
+    }
     const byMatch = {};
     for (const entry of raw) {
       const matchupId = entry.matchup_id ?? entry.matchupId ?? null;
@@ -298,6 +305,10 @@ async function generateSeasonJson(season) {
       }
       weekRows.push(row);
     }
+    const rebuiltMatchupIds = new Set(weekRows.map((row) => String(row.matchup_id)));
+    for (const previousRow of previousWeekRows) {
+      if (!rebuiltMatchupIds.has(String(previousRow.matchup_id))) weekRows.push(previousRow);
+    }
     if (weekRows.length) { weeks[String(week)] = weekRows; totalMatchups += weekRows.length; }
   }
   const payload = { playoff_week_start: format.playoffStart, playoff_week_end: format.playoffEnd, playoff_teams: format.playoffTeams, toilet_bowl_teams: format.toiletBowlTeams, ...weeks };
@@ -308,7 +319,7 @@ async function generateSeasonJson(season) {
  * Refresh exactly one completed week. Existing weeks other than the target
  * are never rebuilt or modified. Automatically generated Sleeper totals may
  * be refreshed for scoring corrections; BFA overrides and unmarked legacy
- * scores stay protected unless --refresh-scores is explicitly supplied.
+ * scores are always protected.
  */
 async function syncCompletedWeek(season, week) {
   if (!season) throw new Error('Could not identify the requested BFA season.');
@@ -425,6 +436,10 @@ async function syncCompletedWeek(season, week) {
 
   if (!nextRows.length) {
     throw new Error(`No complete two-team matchups found for week ${week}; leaving the JSON untouched.`);
+  }
+  const rebuiltMatchupIds = new Set(nextRows.map((row) => String(row.matchup_id)));
+  for (const previousRow of previousRows) {
+    if (!rebuiltMatchupIds.has(String(previousRow.matchup_id))) nextRows.push(previousRow);
   }
 
   existing[String(week)] = nextRows;
