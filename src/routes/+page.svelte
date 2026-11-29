@@ -26,7 +26,9 @@
   let rosterMap = {};
   let rawRecentTransactions = [];
   $: activityCounts = {
-    all: Math.min(recentTransactions.length, ALL_ACTIVITY_LIMIT),
+    // Count the full fetched activity set, including completed trades. The
+    // All Activity list itself remains limited to the 18 most recent cards.
+    all: recentTransactions.length,
     trade: recentTransactions.filter((transaction) => transaction.type === 'trade').length,
     waiver: recentTransactions.filter((transaction) => transaction.type === 'waiver').length,
     free_agent: recentTransactions.filter((transaction) => transaction.type === 'free_agent').length
@@ -306,10 +308,6 @@
   onMount(loadData);
 </script>
 
-<svelte:head>
-  <title>Home · BFA</title>
-</svelte:head>
-
 <section class="hero" data-testid="hero-section">
   <div class="hero-bg" aria-hidden="true"></div>
   <div class="hero-grid-overlay" aria-hidden="true"></div>
@@ -404,7 +402,9 @@
     meta={transactionsUpdating
       ? `Showing ${visibleTransactions.length} moves · Checking older weeks…`
       : !transactionsLoading && visibleTransactions.length
-        ? `${visibleTransactions.length} latest moves`
+        ? activityFilter === 'all'
+          ? `Showing ${visibleTransactions.length} latest of ${activityCounts.all} total moves`
+          : `${activityCounts[activityFilter]} moves`
         : ''}
   />
 
