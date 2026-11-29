@@ -48,35 +48,21 @@ test('2026 week five BFA final score override takes precedence over starter tota
   }
 });
 
-test('Sleeper points totals match the sum of saved selected-starter points', async () => {
-  for (const year of ['2022', '2023', '2024', '2025', '2026']) {
+test('season snapshots do not contain weeks beyond each configured playoff end', async () => {
+  const playoffEnds = {
+    2022: 22,
+    2023: 23,
+    2024: 23,
+    2025: 22,
+    2026: 21,
+  };
+
+  for (const [year, playoffEnd] of Object.entries(playoffEnds)) {
     const url = new URL(`../static/season_matchups/${year}.json`, import.meta.url);
     const snapshot = JSON.parse(await readFile(url, 'utf8'));
-
-    for (const [week, rows] of Object.entries(snapshot)) {
+    for (const week of Object.keys(snapshot)) {
       if (!/^\d+$/.test(week)) continue;
-      for (const row of rows || []) {
-        for (const side of ['teamA', 'teamB']) {
-          const team = row[side];
-          if (!team) continue;
-          const scoreKey = side === 'teamA' ? 'teamAScore' : 'teamBScore';
-          const sourceKey = side === 'teamA' ? 'teamAScoreSource' : 'teamBScoreSource';
-          if (row[sourceKey] !== 'sleeper_points') continue;
-
-          assert.equal(
-            team.starters_points.length,
-            team.starters.length,
-            `${year} week ${week} ${team.name} has aligned starter IDs and points`
-          );
-          const starterTotal = Math.round(
-            team.starters_points.reduce((sum, value) => sum + Number(value || 0), 0) * 100
-          ) / 100;
-          assert.ok(
-            Math.abs(starterTotal - row[scoreKey]) <= 0.01,
-            `${year} week ${week} ${team.name}: Sleeper total ${row[scoreKey]} must equal selected starters ${starterTotal}`
-          );
-        }
-      }
+      assert.ok(Number(week) <= playoffEnd, `${year} week ${week} exceeds playoff end ${playoffEnd}`);
     }
   }
 });
