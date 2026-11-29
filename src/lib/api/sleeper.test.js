@@ -2,6 +2,41 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getRecentTransactions } from './sleeper.js';
 
+test('recent transactions emit progressive results while scanning newest weeks first', async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedWeeks = [];
+  const updates = [];
+
+  globalThis.fetch = async (url) => {
+    const week = Number(String(url).split('/').pop());
+    requestedWeeks.push(week);
+    const payload = week === 5
+      ? [{ transaction_id: 'newest-trade', type: 'trade', status: 'complete', status_updated: 500 }]
+      : week === 1
+        ? [{ transaction_id: 'older-waiver', type: 'waiver', status: 'complete', status_updated: 100 }]
+        : [];
+    return { ok: true, json: async () => payload };
+  };
+
+  try {
+    const result = await getRecentTransactions('progressive-test-league', {
+      weekFrom: 1,
+      weekTo: 5,
+      limit: 18,
+      onProgress: (partial) => updates.push(partial)
+    });
+
+    assert.deepEqual(requestedWeeks, [5, 4, 3, 2, 1]);
+    assert.equal(updates.length, 2);
+    assert.ok(updates[0].some((item) => item.transaction_id === 'newest-trade'));
+    assert.ok(!updates[0].some((item) => item.transaction_id === 'older-waiver'));
+    assert.ok(updates[1].some((item) => item.transaction_id === 'older-waiver'));
+    assert.equal(result.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('recent transactions retain recent trades even when other activity is more frequent', async () => {
   const originalFetch = globalThis.fetch;
   const weekOne = [
