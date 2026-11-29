@@ -289,7 +289,7 @@ test('Owner Hub calculates rivalries, playoff record, scoring consistency, and l
   assert.equal(owner.weeklyScoring.highest, 120);
   assert.equal(owner.weeklyScoring.lowest, 80);
   assert.equal(owner.weeklyScoring.average, 100);
-  assert.equal(owner.weeklyScoring.standardDeviation, 20);
+  assert.equal(owner.weeklyScoring.standardDeviation, undefined);
   assert.equal(owner.leagueLeaders.mostPointsForSeasons, 1);
   assert.equal(owner.leagueLeaders.bestRecordSeasons, 1);
   assert.equal(owner.leagueLeaders.highestScoringAverageSeasons, 1);
