@@ -59,6 +59,8 @@ function collectMatchupRecords(target, entries, rosterMap, season, week) {
     target.combined.push({
       season, week, combined,
       teamA: teamA.team, teamB: teamB.team,
+      teamAOwner: teamA.owner, teamBOwner: teamB.owner,
+      teamAAvatar: teamA.avatar, teamBAvatar: teamB.avatar,
       scoreA: teamA.points, scoreB: teamB.points,
     });
 
@@ -68,6 +70,8 @@ function collectMatchupRecords(target, entries, rosterMap, season, week) {
     target.margins.push({
       season, week, margin: round(winner.points - loser.points),
       winner: winner.team, loser: loser.team,
+      winnerOwner: winner.owner, loserOwner: loser.owner,
+      winnerAvatar: winner.avatar, loserAvatar: loser.avatar,
       winnerScore: winner.points, loserScore: loser.points,
     });
   }
@@ -92,15 +96,21 @@ export function buildLeagueRecordBook(seasonResults) {
 
     if (isRegularComplete) {
       for (const row of result.regularStandings || []) {
+        const wins = Number(row.wins) || 0;
+        const losses = Number(row.losses) || 0;
+        const ties = Number(row.ties) || 0;
+        const games = wins + losses + ties;
+        const pf = round(Number(row.pf) || 0);
+        const pa = round(Number(row.pa) || 0);
         const record = {
           team: row.team_name || rosterMap[String(row.rosterId)]?.team_name || 'Unknown team',
           owner: row.owner_name || rosterMap[String(row.rosterId)]?.owner_name || null,
           avatar: row.avatar || rosterMap[String(row.rosterId)]?.team_avatar ||
             rosterMap[String(row.rosterId)]?.owner_avatar || null,
           season,
-          wins: Number(row.wins) || 0,
-          losses: Number(row.losses) || 0,
-          pf: round(Number(row.pf) || 0),
+          wins, losses, ties,
+          winPct: games ? round(((wins + ties * 0.5) / games) * 100) : 0,
+          pf, pa, diff: round(pf - pa),
         };
         seasonWins.push(record);
         seasonPointsFor.push(record);
@@ -155,7 +165,7 @@ export function buildLeagueRecordBook(seasonResults) {
     largestRegularMargins: regularMargins.slice().sort(descending('margin')).slice(0, 10),
     closestRegularMargins: regularMargins.slice().sort(ascending('margin')).slice(0, 10),
     highestCombinedRegular: regularCombined.sort(descending('combined')).slice(0, 10),
-    mostRegularSeasonWins: seasonWins.slice().sort(descending('wins')).slice(0, 10),
+    mostRegularSeasonWins: seasonWins.slice().sort((a, b) => descending('wins')(a, b) || descending('winPct')(a, b) || descending('pf')(a, b)).slice(0, 10),
     mostRegularSeasonPoints: seasonPointsFor.slice().sort(descending('pf')).slice(0, 10),
     champions: champions.sort((a, b) => Number(b.season) - Number(a.season)),
   };
