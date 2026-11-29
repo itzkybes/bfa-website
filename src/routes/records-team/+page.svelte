@@ -512,9 +512,15 @@
             <tr>
               <td>{row.season}</td><td>{row.week}</td>
               <td><div class="combined-matchup">
-                <span>{row.teamA} <small>{row.scoreA.toFixed(2)}</small></span>
+                <span class="combined-team">
+                  <img class="combined-team-avatar" src={avatarOrPlaceholder(row.teamAAvatar, row.teamA)} alt={row.teamA} />
+                  <span class="combined-team-details">{row.teamA} <small>{row.scoreA.toFixed(2)}</small></span>
+                </span>
                 <span class="combined-vs">vs.</span>
-                <span>{row.teamB} <small>{row.scoreB.toFixed(2)}</small></span>
+                <span class="combined-team">
+                  <img class="combined-team-avatar" src={avatarOrPlaceholder(row.teamBAvatar, row.teamB)} alt={row.teamB} />
+                  <span class="combined-team-details">{row.teamB} <small>{row.scoreB.toFixed(2)}</small></span>
+                </span>
               </div></td>
               <td class="col-num"><span class="num">{row.combined.toFixed(2)}</span></td>
             </tr>
@@ -570,10 +576,12 @@
   .block-head { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-subtle); gap: 1rem; flex-wrap: wrap; }
   .block-title { font-family: var(--font-display); font-size: 1.3rem; text-transform: uppercase; letter-spacing: 0.05em; margin: 0; }
   .block-sub { color: var(--text-tertiary); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.15em; font-weight: 700; }
-  .combined-matchup { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .55rem; }
-  .combined-matchup > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .combined-matchup { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .55rem; }
+  .combined-team { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; }
+  .combined-team-avatar { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; flex: 0 0 auto; background: var(--surface-2); }
+  .combined-team-details { min-width: 0; display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: .3rem; }
   .combined-matchup small { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-  .combined-vs { color: var(--text-tertiary); font-size: .7rem; text-transform: uppercase; }
+  .combined-vs { color: var(--text-tertiary); font-size: .7rem; text-transform: uppercase; flex: 0 0 auto; }
   .trophy-icon { flex: 0 0 auto; }
   .table-wrap { width: 100%; overflow: hidden; }
   /* Compact tables preserve every column and statistic while using the page width efficiently. */
