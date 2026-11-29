@@ -5,7 +5,6 @@
   import { goto } from '$app/navigation';
   import { getSeasonsChain, BASE_LEAGUE_ID, getPlayersNba, playerHeadshot, pickActiveLeague } from '$lib/api';
   import { computeStandingsForLeague, aggregatePlayerPoints, aggregateFinalsMvpPoints } from '$lib/compute';
-  import { buildAllTimeHonorRoll } from '$lib/compute/honorHallAllTime.js';
   import { getBracketMatchesForDisplay, getBracketDisplaySections, buildBracketSeedMaps } from '$lib/compute/honorHallBracket.js';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
@@ -20,16 +19,6 @@
   let playoffsMvp = null;
   let regularMvp = null;
   let playersMap = {};
-  let seasonStandingsCache = {};
-  let allTimeHonors = {
-    seasonsIncluded: 0,
-    repeatChampions: [],
-    playoffAppearanceLeaders: [],
-    regularSeasonTitleLeaders: [],
-    regularMvpLeaders: [],
-    playoffMvpLeaders: [],
-    finalsMvpLeaders: [],
-  };
   let bracketData = { season: null, winners: [], losers: [], rosterMap: {}, regularSeasonSeeds: {}, finalPlacements: {}, playoffStart: 0, playoffTeams: 0, toiletBowlTeams: 6, scoresByWeek: {} };
   let bracketTrackRefs = {};
   let bracketPlacementTrackRefs = {};
@@ -59,8 +48,7 @@
       return;
     }
 
-    const standings = seasonStandingsCache[String(target.league_id)] ||
-      await computeStandingsForLeague(target.league_id);
+    const standings = await computeStandingsForLeague(target.league_id);
     const playoffStart = standings.playoffStart;
     const playoffEnd = standings.playoffEnd;
 
@@ -311,18 +299,8 @@
       selectedSeason = urlSeason || (latest?.season != null ? String(latest.season) : String(latest?.league_id));
       playersMap = await playersPromise;
 
-      // Compute every discovered season once so the All-Time Honors section
-      // uses the same saved snapshots and completed-week rules as the season view.
-      const seasonResults = await Promise.all(chain.map((season) =>
-        computeStandingsForLeague(season.league_id).catch((err) => {
-          console.warn('Unable to load Honor Hall season', season.season, err);
-          return null;
-        })
-      ));
-      seasonStandingsCache = Object.fromEntries(
-        chain.map((season, index) => [String(season.league_id), seasonResults[index]])
-      );
-      allTimeHonors = buildAllTimeHonorRoll(seasonResults, chain, playersMap);
+      // Load only the selected season. The dropdown computes and caches other
+      // seasons on demand, so Honor Hall stays focused on one season at a time.
       await computeSeason(selectedSeason);
     } catch (e) {
       console.error('[Honor-Hall] failed', e);
@@ -421,89 +399,6 @@
           <div class="mvp-sub">{regularMvp.roster_meta?.owner_name ?? `Roster ${regularMvp.rosterId ?? '—'}`}</div>
         </div>
       {/if}
-    </section>
-
-    <section class="all-time-honors" data-testid="all-time-honors">
-      <div class="all-time-head">
-        <div>
-          <div class="eyebrow">BFA · History</div>
-          <h2>All-Time Honors</h2>
-        </div>
-        <div class="all-time-coverage">{allTimeHonors.seasonsIncluded} completed regular seasons</div>
-      </div>
-      <div class="all-time-grid">
-        <article class="all-time-card">
-          <h3>Repeat Champions</h3>
-          {#each allTimeHonors.repeatChampions as row, index}
-            <div class="all-time-row">
-              <span class="all-time-rank">#{index + 1}</span>
-              <img src={avatarOrPlaceholder(row.avatar, row.owner)} alt="" />
-              <div class="all-time-meta"><strong>{row.owner}</strong><small>{row.championshipSeasons.join(', ')}</small></div>
-              <span class="all-time-count">{row.championships} titles</span>
-            </div>
-          {:else}<p class="all-time-empty">No repeat champions yet.</p>{/each}
-        </article>
-
-        <article class="all-time-card">
-          <h3>Most Playoff Appearances</h3>
-          {#each allTimeHonors.playoffAppearanceLeaders as row, index}
-            <div class="all-time-row">
-              <span class="all-time-rank">#{index + 1}</span>
-              <img src={avatarOrPlaceholder(row.avatar, row.owner)} alt="" />
-              <div class="all-time-meta"><strong>{row.owner}</strong><small>{row.playoffSeasons.slice(-4).join(', ')}</small></div>
-              <span class="all-time-count">{row.playoffAppearances}</span>
-            </div>
-          {:else}<p class="all-time-empty">No completed playoff appearances available.</p>{/each}
-        </article>
-
-        <article class="all-time-card">
-          <h3>Regular-Season Titles</h3>
-          {#each allTimeHonors.regularSeasonTitleLeaders as row, index}
-            <div class="all-time-row">
-              <span class="all-time-rank">#{index + 1}</span>
-              <img src={avatarOrPlaceholder(row.avatar, row.owner)} alt="" />
-              <div class="all-time-meta"><strong>{row.owner}</strong><small>{row.regularSeasonTitleSeasons.join(', ')}</small></div>
-              <span class="all-time-count">{row.regularSeasonTitles}</span>
-            </div>
-          {:else}<p class="all-time-empty">No completed regular-season titles available.</p>{/each}
-        </article>
-
-        <article class="all-time-card">
-          <h3>Regular Season MVPs</h3>
-          {#each allTimeHonors.regularMvpLeaders as row, index}
-            <div class="all-time-row player-award-row">
-              <span class="all-time-rank">#{index + 1}</span>
-              <img src={playerHeadshot(row.playerId) || avatarOrPlaceholder(row.avatar, row.player)} alt={row.player} on:error={(e) => (e.currentTarget.src = avatarOrPlaceholder(row.avatar, row.player))} />
-              <div class="all-time-meta"><strong>{row.player}</strong><small>{row.seasons.join(', ')}{#if row.team} · {row.team}{/if}</small></div>
-              <span class="all-time-count">{row.awards}</span>
-            </div>
-          {:else}<p class="all-time-empty">No completed Regular Season MVP awards available.</p>{/each}
-        </article>
-
-        <article class="all-time-card">
-          <h3>Playoffs MVPs</h3>
-          {#each allTimeHonors.playoffMvpLeaders as row, index}
-            <div class="all-time-row player-award-row">
-              <span class="all-time-rank">#{index + 1}</span>
-              <img src={playerHeadshot(row.playerId) || avatarOrPlaceholder(row.avatar, row.player)} alt={row.player} on:error={(e) => (e.currentTarget.src = avatarOrPlaceholder(row.avatar, row.player))} />
-              <div class="all-time-meta"><strong>{row.player}</strong><small>{row.seasons.join(', ')}{#if row.team} · {row.team}{/if}</small></div>
-              <span class="all-time-count">{row.awards}</span>
-            </div>
-          {:else}<p class="all-time-empty">No completed Playoffs MVP awards available.</p>{/each}
-        </article>
-
-        <article class="all-time-card">
-          <h3>Finals MVPs</h3>
-          {#each allTimeHonors.finalsMvpLeaders as row, index}
-            <div class="all-time-row player-award-row">
-              <span class="all-time-rank">#{index + 1}</span>
-              <img src={playerHeadshot(row.playerId) || avatarOrPlaceholder(row.avatar, row.player)} alt={row.player} on:error={(e) => (e.currentTarget.src = avatarOrPlaceholder(row.avatar, row.player))} />
-              <div class="all-time-meta"><strong>{row.player}</strong><small>{row.seasons.join(', ')}{#if row.team} · {row.team}{/if}</small></div>
-              <span class="all-time-count">{row.awards}</span>
-            </div>
-          {:else}<p class="all-time-empty">No completed Finals MVP awards available.</p>{/each}
-        </article>
-      </div>
     </section>
 
     <section class="block bracket-section" data-testid="season-brackets">
@@ -608,22 +503,6 @@
 </div>
 
 <style>
-  .all-time-honors { margin: 0 0 2rem; }
-  .all-time-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: .85rem; }
-  .all-time-head h2 { margin: .25rem 0 0; font: 700 1.45rem var(--font-display); text-transform: uppercase; letter-spacing: .05em; }
-  .all-time-coverage { color: var(--text-tertiary); font-size: .7rem; text-transform: uppercase; letter-spacing: .12em; }
-  .all-time-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
-  .all-time-card { min-width: 0; background: var(--surface-1); border: 1px solid var(--border-subtle); border-radius: var(--r-sm); overflow: hidden; }
-  .all-time-card h3 { margin: 0; padding: .85rem 1rem; border-bottom: 1px solid var(--border-subtle); font: 700 .82rem var(--font-display); text-transform: uppercase; letter-spacing: .1em; }
-  .all-time-row { display: flex; align-items: center; gap: .65rem; padding: .58rem .8rem; border-bottom: 1px solid var(--border-subtle); min-width: 0; }
-  .all-time-row:last-child { border-bottom: 0; }
-  .all-time-rank { flex: 0 0 1.5rem; color: var(--text-tertiary); font-size: .75rem; font-variant-numeric: tabular-nums; }
-  .all-time-row img { width: 34px; height: 34px; border-radius: 6px; background: var(--surface-2); object-fit: cover; flex: 0 0 auto; }
-  .all-time-meta { display: flex; flex-direction: column; gap: .12rem; flex: 1; min-width: 0; }
-  .all-time-meta strong { color: var(--text-primary); font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .all-time-meta small { color: var(--text-tertiary); font-size: .67rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .all-time-count { color: var(--accent); white-space: nowrap; font-size: .76rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .all-time-empty { margin: 0; padding: 1rem; color: var(--text-tertiary); font-size: .78rem; }
   .page { padding: 2.5rem 0 4rem; }
   .page-head { margin-bottom: 2rem; }
   .head-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
@@ -713,10 +592,6 @@
     .head-row select { flex: 1; min-width: 0; }
     .block-head { padding: 0.85rem 1rem; }
     .block-title { font-size: 1.05rem; }
-    .all-time-head { align-items: flex-start; flex-direction: column; gap: .2rem; }
-    .all-time-grid { grid-template-columns: 1fr; gap: .65rem; }
-    .all-time-row { padding: .55rem .65rem; gap: .5rem; }
-    .all-time-row img { width: 30px; height: 30px; }
   }
   @media (max-width: 600px) {
     .bento { grid-template-columns: 1fr; }
