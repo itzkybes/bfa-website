@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       years:
-        description: "Comma-separated seasons to fully regenerate team totals from Sleeper"
+        description: "Comma-separated seasons to regenerate in full"
         required: false
         type: string
       year:
@@ -15,11 +15,6 @@ on:
         description: "Completed week to refresh (requires a season year)"
         required: false
         type: string
-      refresh_scores:
-        description: "Replace existing saved team totals with Sleeper totals for the selected week"
-        required: false
-        default: false
-        type: boolean
   schedule:
     - cron: '20 9 * * 1'
 
@@ -36,18 +31,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Refresh requested historical seasons or latest completed week
+      - name: Run full-season, selected-week, or scheduled current-week generator
         id: refresh
         shell: bash
         env:
           INPUT_YEARS: ${{ inputs.years }}
           INPUT_YEAR: ${{ inputs.year }}
           INPUT_WEEK: ${{ inputs.week }}
-          INPUT_REFRESH: ${{ inputs.refresh_scores }}
         run: |
           if [[ -n "$INPUT_YEARS" ]]; then
             IFS=',' read -r -a YEARS <<< "$INPUT_YEARS"
-            args=(--refresh-scores)
+            args=()
             for year in "${YEARS[@]}"; do
               year="$(echo "$year" | xargs)"
               if [[ -n "$year" ]]; then args+=("$year"); fi
@@ -61,9 +55,6 @@ jobs:
             echo "week=all" >> "$GITHUB_OUTPUT"
           elif [[ -n "$INPUT_YEAR" && -n "$INPUT_WEEK" ]]; then
             args=(--week "$INPUT_YEAR" "$INPUT_WEEK")
-            if [[ "$INPUT_REFRESH" == "true" ]]; then
-              args+=(--refresh-scores)
-            fi
             node scripts/regenerate-season-matchups.mjs "${args[@]}"
             echo "year=$INPUT_YEAR" >> "$GITHUB_OUTPUT"
             echo "week=$INPUT_WEEK" >> "$GITHUB_OUTPUT"
