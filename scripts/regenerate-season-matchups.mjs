@@ -8,14 +8,12 @@
  * historical shape that `lib/leagueCompute.client.js` already consumes.
  *
  * Key correctness rules (matches project policy):
- *   1. Team totals use Sleeper's team-level `custom_points` first (commissioner
- *      override), then `points` (the league-calculated total). Only if neither
- *      is supplied do we sum aligned selected-starter `starters_points`.
+ *   1. Team totals use Sleeper's `custom_points` when present; otherwise use
+ *      Sleeper's `points`. Never calculate a team total from starter points.
  *   2. Existing saved `teamAScore` / `teamBScore` values, including BFA
  *      overrides, are always preserved. New totals are added only when absent.
- *   3. `player_points` is NEVER written to the JSON — it can include unselected
- *      games and would corrupt per-player scoring for managers using manual
- *      game-selection. Player-level figures remain from `starters_points`.
+ *   3. `player_points` is NEVER written to the JSON. Player-level starter
+ *      figures remain in `starters_points` for individual player statistics.
  *
  * Usage:
  *   node scripts/regenerate-season-matchups.mjs
@@ -41,14 +39,11 @@ const STATIC_DIR = path.resolve(__dirname, '..', 'static', 'season_matchups');
 const BASE = 'https://api.sleeper.app/v1';
 const ANCHOR_LEAGUE_ID = '1219816671624048640'; // current-season anchor (matches BASE_LEAGUE_ID in sleeperClient)
 
-function safeNum(v) {
-  const n = Number(v);
-  return isFinite(n) ? n : 0;
-}
-
 /**
- * Return Sleeper's authoritative team total, or use aligned starter points
- * only when the API did not provide a team-level value.
+ * Return Sleeper's team-level total only. A league commissioner override
+ * (custom_points) takes precedence over the standard league total (points).
+ * Starter/player point arrays are deliberately never used as a team-score
+ * fallback.
  */
 function computeParticipantPoints(entry) {
   if (!entry || typeof entry !== 'object') return null;
@@ -60,10 +55,7 @@ function computeParticipantPoints(entry) {
     if (Number.isFinite(total)) return Math.round(total * 100) / 100;
   }
 
-  const starters = Array.isArray(entry.starters) ? entry.starters : [];
-  const points = Array.isArray(entry.starters_points) ? entry.starters_points : [];
-  if (!starters.length || points.length !== starters.length) return null;
-  return Math.round(points.reduce((sum, value) => sum + safeNum(value), 0) * 100) / 100;
+  return null;
 }
 
 /**
@@ -87,7 +79,7 @@ export function buildWeekRows(raw, {
 
   const rows = [];
   let teamTotalsFromSleeper = 0;
-  let teamTotalsFromStarterFallback = 0;
+  let teamTotalsMissing = 0;
 
   for (const [mid, entries] of Object.entries(byMatch)) {
     if (entries.length !== 2) continue;
@@ -119,8 +111,8 @@ export function buildWeekRows(raw, {
     else if (week <= completedThroughWeek && scoreB != null) row.teamBScore = scoreB;
 
     for (const entry of [a, b]) {
-      if (entry.custom_points != null || entry.points != null) teamTotalsFromSleeper++;
-      else if (computeParticipantPoints(entry) != null) teamTotalsFromStarterFallback++;
+      if (computeParticipantPoints(entry) != null) teamTotalsFromSleeper++;
+      else teamTotalsMissing++;
     }
     rows.push(row);
   }
@@ -131,7 +123,7 @@ export function buildWeekRows(raw, {
     if (!rebuiltMatchupIds.has(String(previousRow.matchup_id))) rows.push(previousRow);
   }
 
-  return { rows, rebuiltMatchups, teamTotalsFromSleeper, teamTotalsFromStarterFallback };
+  return { rows, rebuiltMatchups, teamTotalsFromSleeper, teamTotalsMissing };
 }
 
 /**
@@ -379,7 +371,7 @@ async function syncCompletedWeek(season, week) {
     rows: nextRows,
     rebuiltMatchups,
     teamTotalsFromSleeper,
-    teamTotalsFromStarterFallback,
+    teamTotalsMissing,
   } = buildWeekRows(raw, {
     week,
     previousRows,
@@ -394,7 +386,7 @@ async function syncCompletedWeek(season, week) {
   existing[String(week)] = nextRows;
   await fs.writeFile(outPath, JSON.stringify(existing, null, 2) + '\n', 'utf8');
   console.log(
-    `✓ Updated only ${season.season}.json week ${week} (${nextRows.length} matchups); ${teamTotalsFromSleeper} team totals came from Sleeper and ${teamTotalsFromStarterFallback} used starter fallback; existing saved totals were preserved.`
+    `✓ Updated only ${season.season}.json week ${week} (${nextRows.length} matchups); ${teamTotalsFromSleeper} team totals came from Sleeper's custom_points/points fields, ${teamTotalsMissing} had no team-level total; existing saved totals were preserved.`
   );
 }
 
