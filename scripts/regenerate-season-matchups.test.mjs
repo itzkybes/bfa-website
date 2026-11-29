@@ -93,3 +93,13 @@ test('starter-point fallback and unmatched saved matchups behave the same for ei
   assert.equal(teamTotalsFromSleeper, 0);
   assert.equal(teamTotalsFromStarterFallback, 2);
 });
+
+test('incomplete API matchups do not count as rebuilt matchups', () => {
+  const { rows, rebuiltMatchups } = generate(
+    [makeEntry('1')],
+    { previousRows: [{ matchup_id: 2, week: 5 }] },
+  );
+
+  assert.equal(rebuiltMatchups, 0);
+  assert.deepEqual(rows, [{ matchup_id: 2, week: 5 }]);
+});
