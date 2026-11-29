@@ -25,8 +25,8 @@
  *
  * Full-season mode is a manual operation. The scheduled workflow uses
  * --current-week; --week <year> <week> refreshes one completed week on demand.
- * The one-run --ignore-existing-scores option deliberately recalculates totals
- * for the selected week instead of preserving its saved totals.
+ * The diagnostic --ignore-existing-scores option is limited to 2026 Week 5
+ * and recalculates its totals instead of preserving its saved totals.
  */
 
 import fs from 'node:fs/promises';
@@ -440,6 +440,9 @@ async function main() {
     const requestedWeek = Number(argv[requestedWeekIndex + 2]);
     if (!requestedYear || !Number.isInteger(requestedWeek)) {
       throw new Error('Usage: node scripts/regenerate-season-matchups.mjs --week <year> <week>');
+    }
+    if (ignoreExistingScores && (String(requestedYear) !== '2026' || requestedWeek !== 5)) {
+      throw new Error('--ignore-existing-scores is reserved for the 2026 Week 5 diagnostic refresh.');
     }
     const targetSeason = seasons.find((s) => String(s.season) === String(requestedYear));
     if (!targetSeason) throw new Error(`No Sleeper league found for season ${requestedYear}.`);
