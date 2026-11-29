@@ -251,9 +251,8 @@ async function generateSeasonJson(season) {
       const previousRow = (previous[String(week)] || []).find(
         (candidate) => String(candidate.matchup_id) === String(row.matchup_id)
       );
-      // Preserve legacy/unmarked scores as manual overrides. Totals marked
-      // as automatically generated may be refreshed from the latest Sleeper
-      // response, so weekly stat corrections flow into the snapshot.
+      // Preserve every saved total because automatic and manual scores are
+      // no longer distinguished by metadata; only missing totals are filled.
       const scoreA = computeParticipantPoints(a);
       const scoreB = computeParticipantPoints(b);
       const hasPriorA = previousRow && Object.prototype.hasOwnProperty.call(previousRow, 'teamAScore');
