@@ -622,4 +622,19 @@
     .rank-num { font-size: 1.25rem; }
     .team-owner-cell { display: none; }
   }
+
+  @media (max-width: 520px) {
+    .movement-legend {
+      grid-template-columns: 1fr;
+    }
+    .history-chart {
+      grid-template-columns: repeat(var(--history-count), minmax(28px, 1fr));
+      overflow: hidden;
+    }
+    .pulse-chart-scroll {
+      margin-right: -.25rem;
+      padding-bottom: .15rem;
+    }
+  }
+
 </style>
