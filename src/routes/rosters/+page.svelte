@@ -1153,4 +1153,45 @@
     .player-headshot { width: 34px; height: 34px; }
     .player-headshot.small { width: 30px; height: 30px; }
   }
+
+  @media (max-width: 520px) {
+    .team-head {
+      align-items: flex-start;
+      padding: .85rem 1rem;
+      gap: .75rem;
+    }
+    .team-avatar {
+      width: 48px;
+      height: 48px;
+      flex: 0 0 auto;
+    }
+    .team-info { min-width: 0; }
+    .team-name {
+      font-size: 1.08rem;
+      overflow-wrap: anywhere;
+    }
+    .team-stats {
+      display: flex;
+      flex-wrap: wrap;
+      width: 100%;
+      gap: .35rem;
+    }
+    .stat-pill {
+      font-size: .66rem;
+      line-height: 1.25;
+    }
+    .schedule-row {
+      grid-template-columns: 52px minmax(0, 1fr);
+      gap: .4rem .55rem;
+    }
+    .schedule-outcome {
+      grid-column: 2;
+      text-align: left;
+      white-space: normal;
+      font-size: .66rem;
+    }
+    .schedule-opponent { min-width: 0; }
+    .player-pill { min-width: 0; }
+  }
+
 </style>
