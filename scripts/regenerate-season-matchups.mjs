@@ -25,8 +25,10 @@
  *
  * Full-season mode is a manual operation. The scheduled workflow uses
  * --current-week; --week <year> <week> refreshes one completed week on demand.
- * The diagnostic --ignore-existing-scores option is limited to 2026 Week 5
- * and recalculates its totals instead of preserving its saved totals.
+ *  * The scheduled generator deliberately refreshes the latest completed week
+ *  * only after one additional full fantasy week has passed. Manual --week runs
+ *  * use the same finalization buffer; the one-off 2026 Week 5 diagnostic flag
+ *  * remains restricted to that week.
  */
 
 import fs from 'node:fs/promises';
@@ -133,6 +135,20 @@ export function buildWeekRows(raw, {
   }
 
   return { rows, rebuiltMatchups, teamTotalsFromSleeper, teamTotalsFromStarterFallback };
+}
+
+/**
+ * Return the newest week that has had a full additional week to settle.
+ * If Sleeper is currently on week N, week N-1 just ended and is intentionally
+ * held back; the weekly job refreshes through N-2 instead.
+ */
+export function getLatestFinalizedWeek(season, format) {
+  if (!season || !format) return 0;
+  if (season.status === 'complete') return format.playoffEnd;
+
+  const currentLeg = Number(season.current_leg);
+  if (!Number.isInteger(currentLeg) || currentLeg < 3) return 0;
+  return Math.max(0, Math.min(currentLeg - 2, format.playoffEnd));
 }
 
 async function get(url) {
@@ -337,12 +353,12 @@ async function syncCompletedWeek(season, week, { preservePreviousScores = true }
   if (week > format.playoffEnd) {
     throw new Error('Week ' + week + ' is beyond the configured season end (week ' + format.playoffEnd + ') for ' + season.season + '.');
   }
-  const currentLeg = Number(season.current_leg);
-  const completedThroughWeek = season.status === 'complete'
-    ? format.playoffEnd
-    : Number.isInteger(currentLeg) && currentLeg > 1 ? Math.min(currentLeg - 1, format.playoffEnd) : 0;
-  if (week > completedThroughWeek) {
-    throw new Error(`Week ${week} is not completed yet for season ${season.season} (completed through week ${completedThroughWeek}).`);
+  const finalizedThroughWeek = getLatestFinalizedWeek(season, format);
+  if (week > finalizedThroughWeek) {
+    throw new Error(
+      `Week ${week} is not ready for refresh in season ${season.season}; ` +
+      `Sleeper's one-week finalization buffer currently allows through week ${finalizedThroughWeek}.`
+    );
   }
 
   const outPath = path.join(STATIC_DIR, `${season.season}.json`);
@@ -399,9 +415,9 @@ async function syncCurrentCompletedWeek(season) {
     return;
   }
   const currentLeg = Number(season.current_leg);
-  const week = currentLeg - 1;
-  if (!Number.isInteger(currentLeg) || currentLeg < 2 || week < 1) {
-    throw new Error(`No completed week to sync (Sleeper current leg: ${season.current_leg ?? 'unknown'}).`);
+  const week = currentLeg - 2;
+  if (!Number.isInteger(currentLeg) || currentLeg < 3 || week < 1) {
+    throw new Error(`No week has completed the one-week finalization buffer (Sleeper current leg: ${season.current_leg ?? 'unknown'}).`);
   }
   return syncCompletedWeek(season, week);
 }
