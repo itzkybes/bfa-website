@@ -1343,10 +1343,12 @@ main#content :is(.page-sub, .block-sub, .meta-line, .section-description) {
     line-height: 1.15;
   }
 
-  main#content .bfa-table .team-owner-cell {
+  main#content .bfa-table .team-owner-cell,
+  main#content .bfa-table .player-meta-cell {
     display: block;
     font-size: .68rem;
     line-height: 1.25;
+    overflow-wrap: anywhere;
   }
 
   main#content .bfa-table .team-avatar.small {
