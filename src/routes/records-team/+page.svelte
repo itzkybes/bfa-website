@@ -506,20 +506,21 @@
     <section class="block">
       <div class="block-head"><h2 class="block-title">Highest Combined Regular-Season Matchups</h2><span class="block-sub">Top 10 completed matchups</span></div>
       {#if highestCombinedMatchups.length}
-        <div class="table-wrap"><table class="bfa-table">
+        <div class="table-wrap"><table class="bfa-table combined-matchups-table">
+          <colgroup><col style="width: 11%" /><col style="width: 7%" /><col style="width: 66%" /><col style="width: 16%" /></colgroup>
           <thead><tr><th>Season</th><th>Week</th><th>Matchup</th><th class="col-num">Combined</th></tr></thead>
           <tbody>{#each highestCombinedMatchups as row, i (row.season + '-' + row.week + '-' + i)}
             <tr>
               <td>{row.season}</td><td>{row.week}</td>
-              <td><div class="combined-matchup">
+              <td class="combined-matchup-cell"><div class="combined-matchup">
                 <span class="combined-team">
                   <img class="combined-team-avatar" src={avatarOrPlaceholder(row.teamAAvatar, row.teamA)} alt={row.teamA} />
-                  <span class="combined-team-details">{row.teamA} <small>{row.scoreA.toFixed(2)}</small></span>
+                  <span class="combined-team-details"><span class="combined-team-name">{row.teamA}</span><small>{row.scoreA.toFixed(2)}</small></span>
                 </span>
                 <span class="combined-vs">vs.</span>
                 <span class="combined-team">
                   <img class="combined-team-avatar" src={avatarOrPlaceholder(row.teamBAvatar, row.teamB)} alt={row.teamB} />
-                  <span class="combined-team-details">{row.teamB} <small>{row.scoreB.toFixed(2)}</small></span>
+                  <span class="combined-team-details"><span class="combined-team-name">{row.teamB}</span><small>{row.scoreB.toFixed(2)}</small></span>
                 </span>
               </div></td>
               <td class="col-num"><span class="num">{row.combined.toFixed(2)}</span></td>
@@ -576,11 +577,13 @@
   .block-head { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-subtle); gap: 1rem; flex-wrap: wrap; }
   .block-title { font-family: var(--font-display); font-size: 1.3rem; text-transform: uppercase; letter-spacing: 0.05em; margin: 0; }
   .block-sub { color: var(--text-tertiary); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.15em; font-weight: 700; }
-  .combined-matchup { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .55rem; }
-  .combined-team { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; }
-  .combined-team-avatar { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; flex: 0 0 auto; background: var(--surface-2); }
-  .combined-team-details { min-width: 0; display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: .3rem; }
-  .combined-matchup small { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .combined-matchups-table .combined-matchup-cell { white-space: nowrap; }
+  .combined-matchup { display: flex; align-items: center; flex-wrap: nowrap; white-space: nowrap; gap: .4rem; min-width: 0; overflow: hidden; }
+  .combined-team { display: flex; align-items: center; gap: .35rem; flex: 1 1 0; min-width: 0; }
+  .combined-team-avatar { width: 26px; height: 26px; border-radius: 6px; object-fit: cover; flex: 0 0 auto; background: var(--surface-2); }
+  .combined-team-details { min-width: 0; display: flex; align-items: baseline; flex-wrap: nowrap; gap: .25rem; white-space: nowrap; overflow: hidden; }
+  .combined-team-name { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .combined-matchup small { color: var(--text-secondary); font-variant-numeric: tabular-nums; flex: 0 0 auto; white-space: nowrap; }
   .combined-vs { color: var(--text-tertiary); font-size: .7rem; text-transform: uppercase; flex: 0 0 auto; }
   .trophy-icon { flex: 0 0 auto; }
   .table-wrap { width: 100%; overflow: hidden; }
@@ -669,6 +672,15 @@
     .team-name-cell { font-size: 0.92rem; }
     .team-avatar.small { width: 38px; height: 38px; }
     .team-owner-cell { display: none; }
+    .combined-matchups-table { font-size: .66rem; }
+    .combined-matchups-table tbody td { padding: .48rem .28rem; }
+    .combined-matchups-table thead th { padding: .5rem .28rem; }
+    .combined-matchup { gap: .2rem; }
+    .combined-team { gap: .2rem; }
+    .combined-team-avatar { width: 21px; height: 21px; border-radius: 4px; }
+    .combined-team-details { gap: .16rem; font-size: .64rem; }
+    .combined-matchup small { font-size: .62rem; }
+    .combined-vs { font-size: .56rem; }
     .low-weeks-table { font-size: .72rem; }
     .low-weeks-table .lw-rank-col { width: 8%; }
     .low-weeks-table .lw-team-col { width: 40%; }
