@@ -21,14 +21,12 @@
  *   node scripts/regenerate-season-matchups.mjs
  *   node scripts/regenerate-season-matchups.mjs 2024 2025
  *   node scripts/regenerate-season-matchups.mjs --week 2026 5
- *   node scripts/regenerate-season-matchups.mjs --week 2026 5 --ignore-existing-scores
  *
  * Full-season mode is a manual operation. The scheduled workflow uses
  * --current-week; --week <year> <week> refreshes one completed week on demand.
  * The scheduled generator deliberately refreshes a completed week only after
  * one additional full fantasy week has passed. Manual --week runs use the same
- * finalization buffer; the one-off 2026 Week 5 diagnostic flag remains restricted
- * to that week.
+ * finalization buffer.
  */
 
 import fs from 'node:fs/promises';
@@ -339,7 +337,7 @@ async function generateSeasonJson(season) {
  * Previously saved totals are preserved by default; an explicit diagnostic
  * option can recalculate only the selected week's totals.
  */
-async function syncCompletedWeek(season, week, { preservePreviousScores = true } = {}) {
+async function syncCompletedWeek(season, week) {
   if (!season) throw new Error('Could not identify the requested BFA season.');
   if (!Number.isInteger(week) || week < 1) {
     throw new Error(`Invalid matchup week: ${week}`);
@@ -390,7 +388,7 @@ async function syncCompletedWeek(season, week, { preservePreviousScores = true }
     previousRows,
     rosterMap,
     completedThroughWeek: finalizedThroughWeek,
-    preservePreviousScores,
+    preservePreviousScores: true,
   });
 
   if (!rebuiltMatchups) {
@@ -399,11 +397,8 @@ async function syncCompletedWeek(season, week, { preservePreviousScores = true }
 
   existing[String(week)] = nextRows;
   await fs.writeFile(outPath, JSON.stringify(existing, null, 2) + '\n', 'utf8');
-  const scoreMode = preservePreviousScores
-    ? 'existing saved totals were preserved'
-    : 'saved totals were recalculated from Sleeper using the same logic as full-season generation';
   console.log(
-    `✓ Updated only ${season.season}.json week ${week} (${nextRows.length} matchups); ${teamTotalsFromSleeper} team totals came from Sleeper and ${teamTotalsFromStarterFallback} used starter fallback; ${scoreMode}.`
+    `✓ Updated only ${season.season}.json week ${week} (${nextRows.length} matchups); ${teamTotalsFromSleeper} team totals came from Sleeper and ${teamTotalsFromStarterFallback} used starter fallback; existing saved totals were preserved.`
   );
 }
 
@@ -422,7 +417,8 @@ async function syncCurrentCompletedWeek(season) {
 
   const week = getLatestFinalizedWeek(season, format);
   if (week < 1) {
-    throw new Error(`No week has completed the one-week finalization buffer (Sleeper current leg: ${season.current_leg ?? 'unknown'}).`);
+    console.log(`No weekly refresh yet; the one-week finalization buffer has not elapsed (Sleeper current leg: ${season.current_leg ?? 'unknown'}).`);
+    return;
   }
   console.log(`  Finalization buffer: waiting one full fantasy week; refreshing week ${week}.`);
   return syncCompletedWeek(season, week);
@@ -450,10 +446,6 @@ async function main() {
   }
 
   const requestedWeekIndex = argv.indexOf('--week');
-  const ignoreExistingScores = argv.includes('--ignore-existing-scores');
-  if (ignoreExistingScores && requestedWeekIndex < 0) {
-    throw new Error('--ignore-existing-scores can only be used with --week <year> <week>.');
-  }
   if (argv.includes('--refresh-scores')) {
     throw new Error('--refresh-scores has been removed. BFA overrides and unmarked saved scores are always preserved.');
   }
@@ -463,14 +455,9 @@ async function main() {
     if (!requestedYear || !Number.isInteger(requestedWeek)) {
       throw new Error('Usage: node scripts/regenerate-season-matchups.mjs --week <year> <week>');
     }
-    if (ignoreExistingScores && (String(requestedYear) !== '2026' || requestedWeek !== 5)) {
-      throw new Error('--ignore-existing-scores is reserved for the 2026 Week 5 diagnostic refresh.');
-    }
     const targetSeason = seasons.find((s) => String(s.season) === String(requestedYear));
     if (!targetSeason) throw new Error(`No Sleeper league found for season ${requestedYear}.`);
-    await syncCompletedWeek(targetSeason, requestedWeek, {
-      preservePreviousScores: !ignoreExistingScores,
-    });
+    await syncCompletedWeek(targetSeason, requestedWeek);
     return;
   }
 
