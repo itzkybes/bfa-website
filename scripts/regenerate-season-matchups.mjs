@@ -66,8 +66,15 @@ function computeParticipantPoints(entry) {
 
 /** Identify whether a saved total was generated automatically and may be refreshed. */
 function teamScoreSource(entry) {
-  if (entry?.custom_points != null && entry.custom_points !== '') return 'sleeper_custom_points';
-  if (entry?.points != null && entry.points !== '') return 'sleeper_points';
+  for (const [field, source] of [
+    ['custom_points', 'sleeper_custom_points'],
+    ['points', 'sleeper_points'],
+  ]) {
+    const value = entry?.[field];
+    if (value == null || value === '') continue;
+    if (Number.isFinite(Number(value))) return source;
+  }
+
   const starters = Array.isArray(entry?.starters) ? entry.starters : [];
   const points = Array.isArray(entry?.starters_points) ? entry.starters_points : [];
   return starters.length > 0 && points.length === starters.length ? 'starter_fallback' : null;
