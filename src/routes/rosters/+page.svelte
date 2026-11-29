@@ -16,6 +16,8 @@
   let selectedRosterId = null;      // currently picked team
   let currentSeasonSchedule = {};
   $: selectedSchedule = currentSeasonSchedule[String(selectedRosterId)] || [];
+  $: regularSeasonSchedule = selectedSchedule.filter((game) => !game.isPlayoff);
+  $: playoffSeasonSchedule = selectedSchedule.filter((game) => game.isPlayoff);
 
   // Currently selected roster, derived reactively from the picker.
   $: selectedRoster = rosters.find((r) => r.rosterId === selectedRosterId) || null;
@@ -62,11 +64,8 @@
   }
 
   function hasAuthoritativeScore(entry) {
-    return Boolean(entry && (
-      entry.__final_score != null ||
-      (Array.isArray(entry.starters) && entry.starters.length > 0 &&
-       Array.isArray(entry.starters_points) && entry.starters_points.length === entry.starters.length)
-    ));
+    const score = Number(entry?.__final_score);
+    return entry?.__final_score != null && Number.isFinite(score);
   }
 
   async function buildCurrentSeasonSchedule(leagueId, standings, rosterMap) {
@@ -83,15 +82,14 @@
       )));
     }
 
-    // Completed scores come only from the shared standings calculation,
-    // which applies the site-wide week cutoff and starter-only scoring.
+    // Completed scores come only from saved team-level matchup totals.
     // The live endpoint below is used only to show future schedule opponents.
     const finalRegularSeasonEntries = completedMatchups[String(playoffStart - 1)] || [];
     const finalWeekScores = new Map(finalRegularSeasonEntries
       .filter(hasAuthoritativeScore)
       .map((entry) => [
         String(entry.roster_id ?? entry.rosterId),
-        computeParticipantPoints(entry)
+        Number(entry.__final_score)
       ]));
     const regularSeasonComplete = completedThrough >= playoffStart - 1 &&
       Object.keys(rosterMap).length > 0 &&
@@ -145,8 +143,8 @@
           hasAuthoritativeScore(completedMine) &&
           hasAuthoritativeScore(completedOpponent);
 
-        const minePoints = completed ? computeParticipantPoints(completedMine) : null;
-        const opponentPoints = completed ? computeParticipantPoints(completedOpponent) : null;
+        const minePoints = completed ? Number(completedMine.__final_score) : null;
+        const opponentPoints = completed ? Number(completedOpponent.__final_score) : null;
         let result = null;
         if (completed) {
           result = minePoints > opponentPoints ? 'W' : minePoints < opponentPoints ? 'L' : 'T';
@@ -189,30 +187,38 @@
       const currentStandings = allSeasonResults.find((result) => String(result?.leagueId) === String(current.league_id));
       currentSeasonSchedule = await buildCurrentSeasonSchedule(current.league_id, currentStandings, rosterMap);
 
-      // Keep the Best / Toughest matchup callouts focused on owners who are
-      // currently in this league, while retaining their full historical H2H.
-      const activeTeamsByOwner = new Map();
+      // Build an all-time matchup table limited to teams currently in BFA.
+      // The full historical head-to-head table remains available below.
+      const leagueTeamsByOwner = new Map();
       for (const meta of Object.values(rosterMap)) {
         const key = String(meta.owner_username || meta.owner_name || '').toLowerCase();
-        if (key) activeTeamsByOwner.set(key, meta);
+        if (key) leagueTeamsByOwner.set(key, meta);
       }
       for (const [ownerKey, hub] of Object.entries(ownerHubs)) {
-        const activeOpponents = Object.entries(hub.headToHead || {})
-          .filter(([key, record]) => key !== ownerKey && activeTeamsByOwner.has(key) && (record.wins + record.losses + record.ties) > 0)
+        hub.leagueMatchups = Object.entries(hub.headToHead || {})
+          .filter(([key, record]) =>
+            key !== ownerKey &&
+            leagueTeamsByOwner.has(key) &&
+            (record.wins + record.losses + record.ties) > 0
+          )
           .map(([key, record]) => {
-            const meta = activeTeamsByOwner.get(key);
+            const meta = leagueTeamsByOwner.get(key);
             const games = record.wins + record.losses + record.ties;
             return {
               key,
-              ...record,
-              owner: meta.team_name || record.owner || key,
-              avatar: meta.team_avatar || meta.owner_avatar || null,
+              wins: record.wins,
+              losses: record.losses,
+              ties: record.ties,
+              pf: record.pf,
+              pa: record.pa,
               games,
+              teamName: meta.team_name || record.owner || key,
+              ownerName: meta.owner_name || null,
+              avatar: meta.team_avatar || meta.owner_avatar || null,
               winPct: (record.wins + record.ties * 0.5) / Math.max(1, games)
             };
-          });
-        hub.activeToughestOpponent = [...activeOpponents].sort((a, b) => a.winPct - b.winPct || b.games - a.games)[0] || null;
-        hub.activeFavorableOpponent = [...activeOpponents].sort((a, b) => b.winPct - a.winPct || b.games - a.games)[0] || null;
+          })
+          .sort((a, b) => a.teamName.localeCompare(b.teamName));
       }
 
       const list = [];
@@ -573,22 +579,27 @@
                 </div>
               {/if}
             </div>
-            {#if roster.owner_hub.activeToughestOpponent || roster.owner_hub.activeFavorableOpponent}
-              <div class="rivalry-highlights">
-                {#if roster.owner_hub.activeToughestOpponent}
-                  <div>
-                    <span>Toughest matchup</span>
-                    <div class="rivalry-team"><img src={roster.owner_hub.activeToughestOpponent.avatar || ''} alt="" on:error={(e) => (e.currentTarget.style.visibility = 'hidden')} /><strong>{roster.owner_hub.activeToughestOpponent.owner}</strong></div>
-                    <small>{roster.owner_hub.activeToughestOpponent.wins}–{roster.owner_hub.activeToughestOpponent.losses}{#if roster.owner_hub.activeToughestOpponent.ties}–{roster.owner_hub.activeToughestOpponent.ties}{/if} · {(roster.owner_hub.activeToughestOpponent.winPct * 100).toFixed(2)}% win rate</small>
+            {#if roster.owner_hub.leagueMatchups?.length}
+              <div class="records-head h2h-head">
+                <div class="records-title">League Matchups</div>
+                <div class="records-sub">All-time regular-season record vs current BFA teams</div>
+              </div>
+              <div class="league-matchups-list" data-testid="league-matchups-list">
+                <div class="league-matchups-heading">
+                  <span>Team</span>
+                  <span>Record</span>
+                  <span>Win %</span>
+                </div>
+                {#each roster.owner_hub.leagueMatchups as matchup (matchup.key)}
+                  <div class="league-matchup-row">
+                    <div class="league-matchup-team">
+                      <img src={matchup.avatar || ''} alt="" on:error={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+                      <div><strong>{matchup.teamName}</strong><small>{matchup.ownerName || 'BFA owner'}</small></div>
+                    </div>
+                    <div class="league-matchup-record">{matchup.wins}–{matchup.losses}{#if matchup.ties}–{matchup.ties}{/if}</div>
+                    <div class="league-matchup-pct">{(matchup.winPct * 100).toFixed(1)}%</div>
                   </div>
-                {/if}
-                {#if roster.owner_hub.activeFavorableOpponent}
-                  <div>
-                    <span>Best matchup</span>
-                    <div class="rivalry-team"><img src={roster.owner_hub.activeFavorableOpponent.avatar || ''} alt="" on:error={(e) => (e.currentTarget.style.visibility = 'hidden')} /><strong>{roster.owner_hub.activeFavorableOpponent.owner}</strong></div>
-                    <small>{roster.owner_hub.activeFavorableOpponent.wins}–{roster.owner_hub.activeFavorableOpponent.losses}{#if roster.owner_hub.activeFavorableOpponent.ties}–{roster.owner_hub.activeFavorableOpponent.ties}{/if} · {(roster.owner_hub.activeFavorableOpponent.winPct * 100).toFixed(2)}% win rate</small>
-                  </div>
-                {/if}
+                {/each}
               </div>
             {/if}
             {#if roster.owner_hub.headToHeadRecords?.length}
@@ -649,20 +660,44 @@
               <div class="records-sub">{season} · {selectedSchedule.length} weeks</div>
             </div>
             {#if selectedSchedule.length}
-              <div class="schedule-list">
-                {#each selectedSchedule as game (game.week)}
-                  <div class="schedule-row">
-                    <div class="schedule-week">Week {game.week}<small>{game.isPlayoff ? 'Playoffs' : 'Regular season'}</small></div>
-                    <div class="schedule-opponent">
-                      {#if game.opponentAvatar}<img src={game.opponentAvatar} alt="" on:error={(e) => (e.currentTarget.style.visibility = 'hidden')} />{/if}
-                      <span>{game.opponentName}</span>
-                    </div>
-                    <div class="schedule-outcome" class:win={game.result === 'W'} class:loss={game.result === 'L'} class:tie={game.result === 'T'}>
-                      {game.score || game.status}
-                    </div>
+              {#if regularSeasonSchedule.length}
+                <div class="schedule-phase">
+                  <h4>Regular Season</h4>
+                  <div class="schedule-list">
+              {#each regularSeasonSchedule as game (game.week)}
+                <div class="schedule-row">
+                  <div class="schedule-week">Week {game.week}</div>
+                  <div class="schedule-opponent">
+                    {#if game.opponentAvatar}<img src={game.opponentAvatar} alt="" on:error={(e) => (e.currentTarget.style.visibility = 'hidden')} />{/if}
+                    <span>{game.opponentName}</span>
                   </div>
-                {/each}
-              </div>
+                  <div class="schedule-outcome" class:win={game.result === 'W'} class:loss={game.result === 'L'} class:tie={game.result === 'T'}>
+                    {game.score || game.status}
+                  </div>
+                </div>
+              {/each}
+                  </div>
+                </div>
+              {/if}
+              {#if playoffSeasonSchedule.length}
+                <div class="schedule-phase playoff-phase" data-testid="playoff-schedule">
+                  <h4>Playoffs</h4>
+                  <div class="schedule-list">
+              {#each playoffSeasonSchedule as game (game.week)}
+                <div class="schedule-row">
+                  <div class="schedule-week">Week {game.week}</div>
+                  <div class="schedule-opponent">
+                    {#if game.opponentAvatar}<img src={game.opponentAvatar} alt="" on:error={(e) => (e.currentTarget.style.visibility = 'hidden')} />{/if}
+                    <span>{game.opponentName}</span>
+                  </div>
+                  <div class="schedule-outcome" class:win={game.result === 'W'} class:loss={game.result === 'L'} class:tie={game.result === 'T'}>
+                    {game.score || game.status}
+                  </div>
+                </div>
+              {/each}
+                  </div>
+                </div>
+              {/if}
             {:else}
               <div class="empty-row">No schedule has been published for this season yet.</div>
             {/if}
@@ -806,9 +841,9 @@
 
   .team-head {
     display: flex;
-    gap: 0.85rem;
+    gap: 1.05rem;
     align-items: center;
-    padding: 1.1rem 1.5rem 1.1rem 1.5rem;
+    padding: 1.1rem 1.9rem 1.1rem 1.9rem;
     background: linear-gradient(180deg, var(--surface-2), var(--surface-1));
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -822,7 +857,7 @@
     flex-shrink: 0;
   }
 
-  .team-info { flex: 1; min-width: 0; }
+  .team-info { flex: 1; min-width: 0; padding-left: 0.1rem; }
   .team-name {
     font-family: var(--font-display);
     font-size: 1.5rem;
@@ -960,14 +995,26 @@
   .rivalry-team { display: flex; align-items: center; gap: .5rem; min-width: 0; }
   .rivalry-team img { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; background: var(--surface-2); flex-shrink: 0; }
   .rivalry-team strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .league-matchups-list { margin: .35rem 0 1rem; border: 1px solid var(--border-subtle); border-radius: 6px; overflow: hidden; }
+  .league-matchups-heading, .league-matchup-row { display: grid; grid-template-columns: minmax(0, 1fr) 80px 64px; align-items: center; gap: .75rem; padding: .55rem .75rem; }
+  .league-matchups-heading { background: var(--bg-base); color: var(--text-tertiary); font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
+  .league-matchup-row { border-top: 1px solid var(--border-subtle); min-width: 0; }
+  .league-matchup-team { display: flex; align-items: center; gap: .55rem; min-width: 0; }
+  .league-matchup-team img { width: 30px; height: 30px; border-radius: 5px; object-fit: cover; flex: 0 0 auto; background: var(--surface-2); }
+  .league-matchup-team div { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+  .league-matchup-team strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-size: .82rem; }
+  .league-matchup-team small { color: var(--text-tertiary); font-size: .68rem; }
+  .league-matchup-record, .league-matchup-pct { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; color: var(--text-secondary); font-size: .78rem; }
+  .league-matchup-pct { color: var(--accent); }
   .season-schedule {
     margin: 0.25rem 0 1.1rem; padding: 0.95rem 1rem 1.05rem;
     background: var(--surface-2); border: 1px solid var(--border-subtle); border-radius: var(--r-sm);
   }
+  .schedule-phase + .schedule-phase { margin-top: 1.15rem; }
+  .schedule-phase h4 { margin: 0 0 .55rem; color: var(--text-secondary); font-family: var(--font-display); font-size: .82rem; text-transform: uppercase; letter-spacing: .14em; }
   .schedule-list { display: grid; grid-template-columns: 1fr; gap: .45rem; }
-  .schedule-row { display: grid; grid-template-columns: 102px minmax(0, 1fr) auto; align-items: center; gap: .55rem; padding: .55rem .65rem; background: var(--bg-base); border: 1px solid var(--border-subtle); border-radius: 6px; min-width: 0; }
-  .schedule-week { color: var(--text-primary); font-size: .8rem; font-weight: 600; white-space: nowrap; }
-  .schedule-week small { display: block; margin-top: .12rem; color: var(--text-tertiary); font-size: .58rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 400; }
+  .schedule-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .62rem .8rem; background: var(--bg-base); border: 1px solid var(--border-subtle); border-radius: 6px; min-width: 0; }
+  .schedule-week { color: var(--text-primary); font-size: .84rem; font-weight: 600; white-space: nowrap; }
   .schedule-opponent { display: flex; align-items: center; gap: .45rem; min-width: 0; color: var(--text-secondary); font-size: .78rem; }
   .schedule-opponent img { width: 26px; height: 26px; border-radius: 5px; object-fit: cover; flex-shrink: 0; }
   .schedule-opponent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1158,14 +1205,18 @@
     .head-row { gap: 1rem; }
     .team-select { width: 100%; min-width: 0; }
     .picker { width: 100%; }
-    .team-head { padding: 0.9rem 1.2rem; gap: 0.7rem; }
+    .team-head { padding: 0.9rem 1.5rem; gap: 0.9rem; }
     .team-avatar { width: 52px; height: 52px; }
     .team-name { font-size: 1.2rem; }
     .team-stats { gap: 0.3rem; }
     .stat-pill { font-size: 0.65rem; padding: 0.15rem 0.4rem; }
     .bench-grid { grid-template-columns: 1fr; }
     .schedule-list { grid-template-columns: 1fr; }
-    .schedule-row { grid-template-columns: 72px minmax(0, 1fr) auto; gap: .4rem; padding: .5rem; }
+    .schedule-row { grid-template-columns: 60px minmax(0, 1fr) auto; gap: .45rem; padding: .5rem; }
+    .league-matchups-heading, .league-matchup-row { grid-template-columns: minmax(0, 1fr) 62px 52px; gap: .35rem; padding: .5rem; }
+    .league-matchup-team img { width: 26px; height: 26px; }
+    .league-matchup-team strong { font-size: .74rem; }
+    .league-matchup-team small, .league-matchup-record, .league-matchup-pct { font-size: .65rem; }
     .schedule-opponent { font-size: .72rem; }
     .player-pill { flex-wrap: wrap; padding: 0.4rem 0.5rem; }
     .pos-tags { width: 100%; margin-top: 0.3rem; justify-content: flex-end; }
