@@ -1,4 +1,5 @@
 <script>
+  import { onMount } from 'svelte';
   import Header from '$lib/components/Header.svelte';
   import { webVitals } from '$lib/utils/vitals';
   import { browser } from '$app/environment';
@@ -10,6 +11,50 @@
   $: if (browser && analyticsId) {
     webVitals({ path: $page.url.pathname, params: $page.params, analyticsId });
   }
+
+  // Add accessible column labels to tables so dense desktop tables can become
+  // readable two-column cards on narrow screens without dropping any stats.
+  onMount(() => {
+    const root = document.querySelector('main#content');
+    if (!root) return;
+
+    const annotateTable = (table) => {
+      const headerRow = table.querySelector('thead tr');
+      if (!headerRow) return;
+      const headers = Array.from(headerRow.children)
+        .filter((cell) => cell.tagName === 'TH')
+        .map((cell) => (cell.textContent || '').replace(/\s+/g, ' ').trim());
+
+      table.querySelectorAll('tbody tr').forEach((row) => {
+        const cells = Array.from(row.children).filter((cell) => cell.tagName === 'TD');
+        // Separator/summary rows intentionally span the full table width.
+        if (!cells.length || cells.some((cell) => cell.colSpan > 1)) return;
+        cells.forEach((cell, index) => {
+          if (!cell.hasAttribute('data-label') && headers[index]) {
+            cell.setAttribute('data-label', headers[index]);
+          }
+        });
+      });
+    };
+
+    const scan = (node) => {
+      if (!node || node.nodeType !== 1) return;
+      const nearestTable = node.matches?.('table.bfa-table')
+        ? node
+        : node.closest?.('table.bfa-table');
+      if (nearestTable) annotateTable(nearestTable);
+      node.querySelectorAll?.('table.bfa-table').forEach(annotateTable);
+    };
+
+    scan(root);
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) scan(node);
+      }
+    });
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  });
 </script>
 
 <a class="skip-link" href="#content">Skip to content</a>

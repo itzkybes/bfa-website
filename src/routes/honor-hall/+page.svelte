@@ -659,4 +659,69 @@
     .bracket-connectors { display: none; }
   }
 
+
+  @media (max-width: 760px) {
+    /* Stack bracket rounds vertically so team names and scores stay readable. */
+    .bracket-track,
+    .bracket-placement-track {
+      grid-template-columns: minmax(0, 1fr);
+      min-width: 0;
+      gap: .8rem;
+    }
+    .bracket-round,
+    .bracket-placement-track > .bracket-consolation-round {
+      width: 100%;
+      min-width: 0;
+    }
+    .bracket-round-games,
+    .bracket-round-games.later-round {
+      justify-content: flex-start;
+      gap: .65rem;
+      padding: 0;
+    }
+    .bracket-consolation-section {
+      margin: 2rem .5rem 1rem;
+      padding: 1rem 0 0;
+    }
+    .bracket-consolation-round {
+      margin-bottom: 1rem;
+    }
+    .bracket-match-consolation {
+      max-width: none;
+      width: 100%;
+    }
+    .bracket-team {
+      grid-template-columns: 20px 28px minmax(0, 1fr) auto;
+      min-height: 44px;
+      gap: .35rem;
+      padding: .35rem .45rem;
+      font-size: .72rem;
+    }
+    .bracket-team img {
+      width: 22px;
+      height: 22px;
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .bracket-seed {
+      grid-column: 1;
+      grid-row: 1;
+      font-size: .62rem;
+    }
+    .bracket-team-name {
+      grid-column: 3;
+      grid-row: 1;
+      font-size: .7rem;
+      line-height: 1.2;
+    }
+    .bracket-score {
+      grid-column: 4;
+      grid-row: 1;
+      font-size: .72rem;
+    }
+    .bracket-connectors {
+      display: none;
+    }
+  }
+
 </style>
