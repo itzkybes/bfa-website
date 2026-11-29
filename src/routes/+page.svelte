@@ -19,6 +19,7 @@
   let seasonLabel = '';
   let recentTransactions = [];
   let transactionsLoading = true;
+  let transactionsUpdating = false;
   let activityFilter = 'all';
   const ALL_ACTIVITY_LIMIT = 18;
   let playersMap = {};
@@ -184,7 +185,21 @@
     transactionsLoading = true;
     try {
       const [transactions, rmap] = await Promise.all([
-        getRecentTransactions(leagueId, { weekFrom: 1, weekTo: 25, limit: 18 }),
+        getRecentTransactions(leagueId, {
+          weekFrom: 1,
+          weekTo: 25,
+          limit: 18,
+          onProgress: (partialTransactions) => {
+            rawRecentTransactions = partialTransactions;
+            recentTransactions = rawRecentTransactions.map((transaction) =>
+              enrichTransaction(transaction, rosterMap, playersMap)
+            );
+            if (rawRecentTransactions.length) {
+              transactionsLoading = false;
+              transactionsUpdating = true;
+            }
+          }
+        }),
         getRosterMapWithOwners(leagueId).catch(() => ({}))
       ]);
       rawRecentTransactions = transactions;
@@ -194,6 +209,7 @@
       );
     } finally {
       transactionsLoading = false;
+      transactionsUpdating = false;
     }
   }
 
@@ -278,6 +294,10 @@
 
   onMount(loadData);
 </script>
+
+<svelte:head>
+  <title>Home · BFA</title>
+</svelte:head>
 
 <section class="hero" data-testid="hero-section">
   <div class="hero-bg" aria-hidden="true"></div>
@@ -370,7 +390,11 @@
     title="Recent Transactions"
     description="The latest completed moves across the league."
     titleId="activity-h"
-    meta={!transactionsLoading && visibleTransactions.length ? `${visibleTransactions.length} latest moves` : ''}
+    meta={transactionsUpdating
+      ? `Showing ${visibleTransactions.length} moves · Checking older weeks…`
+      : !transactionsLoading && visibleTransactions.length
+        ? `${visibleTransactions.length} latest moves`
+        : ''}
   />
 
   <div class="activity-filters" role="group" aria-label="Filter transactions">
