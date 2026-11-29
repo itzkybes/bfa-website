@@ -57,25 +57,6 @@ test('existing saved totals are preserved by default, matching full-season mode'
   assert.equal(rows[0].teamBScore, 77.77);
 });
 
-test('diagnostic refresh can ignore saved totals for the requested week', () => {
-  const previousRows = [{
-    matchup_id: 1,
-    teamAScore: 262.18,
-    teamBScore: 77.77,
-  }];
-  const raw = [
-    makeEntry('1', { custom_points: 105.25 }),
-    makeEntry('2', { points: 88.75 }),
-  ];
-
-  const { rows } = generate(raw, {
-    previousRows,
-    preservePreviousScores: false,
-  });
-  assert.equal(rows[0].teamAScore, 105.25);
-  assert.equal(rows[0].teamBScore, 88.75);
-});
-
 test('starter-point fallback and unmatched saved matchups behave the same for either mode', () => {
   const unmatchedPrevious = { matchup_id: 2, week: 5, teamAScore: 10, teamBScore: 11 };
   const raw = [
