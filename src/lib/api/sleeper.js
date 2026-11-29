@@ -448,43 +448,58 @@ export async function getTransactionsForWeek(leagueId, week, ttl = CACHE_60_SEC)
  * independently to each transaction type so high-volume waivers do not hide
  * less frequent trades from the category filters. Results are globally sorted.
  */
-export async function getRecentTransactions(leagueId, { weekFrom = 1, weekTo = 25, limit = 18 } = {}) {
+export async function getRecentTransactions(
+  leagueId,
+  { weekFrom = 1, weekTo = 25, limit = 18, onProgress } = {}
+) {
+  // Scan newest weeks first so the newest activity can be rendered before
+  // older weeks have finished loading.
   const weeks = [];
-  for (let week = weekFrom; week <= weekTo; week++) weeks.push(week);
-  // Avoid a 26-request burst against Sleeper's public API. Fetch in small
-  // batches so a transient rate limit cannot silently omit a week of trades.
-  const lists = [];
-  const batchSize = 4;
-  for (let offset = 0; offset < weeks.length; offset += batchSize) {
-    const batch = weeks.slice(offset, offset + batchSize);
-    lists.push(...await Promise.all(batch.map((week) => getTransactionsForWeek(leagueId, week))));
-  }
-  const byType = new Map();
+  for (let week = weekTo; week >= weekFrom; week--) weeks.push(week);
 
-  for (let i = 0; i < lists.length; i++) {
-    for (const transaction of lists[i] || []) {
-      if (!transaction || String(transaction.status || '').toLowerCase() !== 'complete') continue;
-      const type = String(transaction.type || 'other').toLowerCase();
-      const entries = byType.get(type) || [];
-      entries.push({ ...transaction, type, _week: weeks[i] });
-      byType.set(type, entries);
-    }
-  }
+  const byType = new Map();
+  const batchSize = 4;
 
   // Keep a recent window for each category so frequent waiver activity cannot
   // crowd completed trades out before the user selects the Trades filter.
-  const recent = [];
-  for (const entries of byType.values()) {
-    entries.sort((a, b) =>
+  const buildRecent = () => {
+    const recent = [];
+    for (const entries of byType.values()) {
+      const sorted = entries.slice().sort((a, b) =>
+        Number(b.status_updated || b.created || 0) - Number(a.status_updated || a.created || 0)
+      );
+      recent.push(...sorted.slice(0, limit));
+    }
+    return recent.sort((a, b) =>
       Number(b.status_updated || b.created || 0) - Number(a.status_updated || a.created || 0)
     );
-    recent.push(...entries.slice(0, limit));
+  };
+
+  for (let offset = 0; offset < weeks.length; offset += batchSize) {
+    const batch = weeks.slice(offset, offset + batchSize);
+    const lists = await Promise.all(
+      batch.map((week) => getTransactionsForWeek(leagueId, week))
+    );
+
+    for (let i = 0; i < lists.length; i++) {
+      for (const transaction of lists[i] || []) {
+        if (!transaction || String(transaction.status || '').toLowerCase() !== 'complete') continue;
+        const type = String(transaction.type || 'other').toLowerCase();
+        const entries = byType.get(type) || [];
+        entries.push({ ...transaction, type, _week: batch[i] });
+        byType.set(type, entries);
+      }
+    }
+
+    // Allow the home page to show discovered transactions as each small
+    // batch completes instead of waiting for all 25 week endpoints.
+    if (typeof onProgress === 'function') {
+      try { onProgress(buildRecent()); }
+      catch (error) { console.warn('[Transactions] progress callback failed:', error); }
+    }
   }
 
-  recent.sort((a, b) =>
-    Number(b.status_updated || b.created || 0) - Number(a.status_updated || a.created || 0)
-  );
-  return recent;
+  return buildRecent();
 }
 
 /** Backwards-compatible trade-only helper for existing callers. */

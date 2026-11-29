@@ -19,13 +19,16 @@
   let seasonLabel = '';
   let recentTransactions = [];
   let transactionsLoading = true;
+  let transactionsUpdating = false;
   let activityFilter = 'all';
   const ALL_ACTIVITY_LIMIT = 18;
   let playersMap = {};
   let rosterMap = {};
   let rawRecentTransactions = [];
   $: activityCounts = {
-    all: Math.min(recentTransactions.length, ALL_ACTIVITY_LIMIT),
+    // Count the full fetched activity set, including completed trades. The
+    // All Activity list itself remains limited to the 18 most recent cards.
+    all: recentTransactions.length,
     trade: recentTransactions.filter((transaction) => transaction.type === 'trade').length,
     waiver: recentTransactions.filter((transaction) => transaction.type === 'waiver').length,
     free_agent: recentTransactions.filter((transaction) => transaction.type === 'free_agent').length
@@ -183,9 +186,34 @@
   async function loadRecentTransactions() {
     transactionsLoading = true;
     try {
+      const rosterMapPromise = getRosterMapWithOwners(leagueId)
+        .catch(() => ({}))
+        .then((map) => {
+          rosterMap = map;
+          if (rawRecentTransactions.length) {
+            recentTransactions = rawRecentTransactions.map((transaction) =>
+              enrichTransaction(transaction, rosterMap, playersMap)
+            );
+          }
+          return map;
+        });
       const [transactions, rmap] = await Promise.all([
-        getRecentTransactions(leagueId, { weekFrom: 1, weekTo: 25, limit: 18 }),
-        getRosterMapWithOwners(leagueId).catch(() => ({}))
+        getRecentTransactions(leagueId, {
+          weekFrom: 1,
+          weekTo: 25,
+          limit: 18,
+          onProgress: (partialTransactions) => {
+            rawRecentTransactions = partialTransactions;
+            recentTransactions = rawRecentTransactions.map((transaction) =>
+              enrichTransaction(transaction, rosterMap, playersMap)
+            );
+            if (rawRecentTransactions.length) {
+              transactionsLoading = false;
+              transactionsUpdating = true;
+            }
+          }
+        }),
+        rosterMapPromise
       ]);
       rawRecentTransactions = transactions;
       rosterMap = rmap;
@@ -194,6 +222,7 @@
       );
     } finally {
       transactionsLoading = false;
+      transactionsUpdating = false;
     }
   }
 
@@ -370,7 +399,13 @@
     title="Recent Transactions"
     description="The latest completed moves across the league."
     titleId="activity-h"
-    meta={!transactionsLoading && visibleTransactions.length ? `${visibleTransactions.length} latest moves` : ''}
+    meta={transactionsUpdating
+      ? `Showing ${visibleTransactions.length} moves · Checking older weeks…`
+      : !transactionsLoading && visibleTransactions.length
+        ? activityFilter === 'all'
+          ? `Showing ${visibleTransactions.length} latest of ${activityCounts.all} total moves`
+          : `${activityCounts[activityFilter]} moves`
+        : ''}
   />
 
   <div class="activity-filters" role="group" aria-label="Filter transactions">

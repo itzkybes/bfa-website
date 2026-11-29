@@ -260,7 +260,6 @@
   onMount(loadAll);
 </script>
 
-<svelte:head><title>Trends · BFA</title></svelte:head>
 
 <div class="page wrap">
   <header class="page-head rise">
