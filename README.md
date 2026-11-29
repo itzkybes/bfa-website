@@ -97,14 +97,23 @@ For every team in a matchup, the file stores:
 
 Each matchup row stores explicit `teamAScore` and `teamBScore` totals. These
 are the authoritative team scores used by standings, Weekly Recap, and other
-team-level stats. They are calculated by summing the matching `starters_points`
-values (rounded to two decimals); the app does not recalculate a saved total
-when one is present. Starter IDs and points arrays must align, and bench
-players or Sleeper's whole-roster `points` total are never used.
+team-level stats. Team-score precedence is: a saved BFA historical override,
+Sleeper `custom_points`, Sleeper `points`, then the aligned `starters_points`
+sum only when Sleeper does not provide a team total. The app does not
+recalculate a saved total when one is present. Player-level statistics still
+use `starters` zipped to the matching `starters_points` array; bench players
+and raw `player_points` / `players_points` are never included. The 2023 early-
+season BFA corrections are stored directly in `2023.json` with a
+`bfa_historical_override` source marker—there is no separate early-2023 file.
 
-**Manual score values are protected.** If a `teamAScore` or `teamBScore` is
-already present, the updater keeps it exactly as entered. Missing score fields
-may be filled from starter points, but an existing value is never replaced.
+**Manual BFA score overrides are protected.** Values marked
+`bfa_historical_override`, along with unmarked legacy scores, are always
+preserved by both full-season and single-week generation. Automatically
+generated Sleeper totals carry a source marker and can be refreshed when
+Sleeper posts scoring corrections. The destructive `--refresh-scores` option
+has been removed. Team totals and selected-starter player scores remain
+separate sources; the generators do not repeatedly enforce equality between
+them.
 
 Player-level weekly stats (such as Top Performances and Bust of the Week) also
 use the selected starters and their aligned `starters_points` values. Raw
@@ -337,6 +346,7 @@ The files in `static/season_matchups/` are the canonical source for team
 scoring across all seasons. The app does not fall back to live Sleeper matchup
 totals when a season file or week is missing. Only weeks present in the
 season's JSON are available to the scoring pipeline.
+Each generated season is capped at its configured final playoff week (`playoffEnd`).
 
 ### File structure
 
@@ -358,63 +368,47 @@ Each matchup row includes a `matchup_id`, `week`, and two team objects
 positionally aligned: index 0 in `starters` identifies the player whose score
 is at index 0 in `starters_points`.
 
-Only add `teamAScore` or `teamBScore` when an explicit historical correction
-is needed. These are authoritative overrides; otherwise, the site calculates
-the team total from the starter points.
+Each matchup row stores `teamAScore` / `teamBScore` and a source marker when
+the total was generated automatically. Explicit historical corrections are
+stored directly in the same year file and always take precedence in the app.
 
 ### Regenerating the files
 
-The full generator discovers the league's historical seasons by following
-`previous_league_id`, then discovers later seasons through Sleeper's
-user-leagues endpoint. Its manual regeneration mode can rebuild selected
-season files; do not use that mode for the scheduled weekly sync.
+The Admin page at `/admin/generate-season-matchups` remains the manual
+full-season generator. It produces copyable JSON but does not write files.
+It refreshes generated Sleeper totals while preserving BFA overrides and
+unmarked legacy scores. It only fetches weeks through each season's configured
+final playoff week.
 
-Run it with Node 22 or later:
+The Node generator can also rebuild all discovered seasons or selected years:
 
 ```bash
 node scripts/regenerate-season-matchups.mjs
-```
-
-To regenerate selected seasons only:
-
-```bash
 node scripts/regenerate-season-matchups.mjs 2025 2026
 ```
 
-The full generator fetches matchup weeks from Sleeper and stores selected
-starter IDs with their matching `starters_points` values. It never uses bench
-points, whole-roster totals, `player_points`, or `players_points` to calculate
-team scores, and preserves explicit score fields for matching matchups.
+Use the per-week mode when you only want to update one completed week:
 
-### Automatic refresh
+```bash
+node scripts/regenerate-season-matchups.mjs --week 2026 5
+```
 
-The **Sync season matchup files** GitHub Actions workflow runs weekly
-(Mondays at 09:20 UTC) and can also be started manually from the repository's
-Actions tab. It runs `node scripts/regenerate-season-matchups.mjs --current-week`.
-That mode reads Sleeper's current `settings.leg`, fetches only the immediately
-preceding completed week, and changes only that week key in the current season
-JSON. It does not fetch, rebuild, or rewrite earlier or future weeks. Existing
-`teamAScore` / `teamBScore` values for the target week are preserved exactly;
-missing totals are filled from aligned starter points. The workflow stages
-only modified existing files under `static/season_matchups/`.
+### Automatic weekly refresh
 
-No local machine or manual Vercel update is required for the scheduled refresh:
-the workflow commits updated JSON files to GitHub, and the connected Vercel
-project deploys from the repository as usual.
+The **Sync season matchup files** GitHub Actions workflow runs every Monday at
+09:20 UTC, after the BFA week closes at 2:59 AM Eastern. It runs
+`node scripts/regenerate-season-matchups.mjs --current-week`, which reads
+Sleeper's current `settings.leg`, refreshes only the immediately preceding
+completed week, and leaves every other week untouched.
 
-### Score calculation
+The Actions workflow can also be started manually. Supply `year` and `week`
+to regenerate one completed week, or supply `years` to run the manual
+full-season generator. BFA historical overrides and unmarked legacy scores
+are always preserved; generated Sleeper totals can refresh. The generator no
+longer performs a repeated starter-sum-to-team-total comparison.
 
-For each team entry, the scoring helper follows this order:
-
-1. Use the explicit static `teamAScore` / `teamBScore` override when present.
-2. Otherwise, sum the values in `starters_points`, after verifying that the
-   array length matches the selected `starters` IDs.
-3. If starter scoring is absent or misaligned, return 0. Never fall back to a
-   full-roster score.
-
-This keeps wins, losses, points for/against, standings, and downstream
-season aggregates on the same starter-only scoring basis.
-
+The workflow commits changed files under `static/season_matchups/`, and the
+connected Vercel project deploys from the repository as usual.
 ## Credits
 
 Built with [SvelteKit 2](https://kit.svelte.dev) + [Svelte 5](https://svelte.dev),
