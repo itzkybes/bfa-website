@@ -187,40 +187,6 @@
       const currentStandings = allSeasonResults.find((result) => String(result?.leagueId) === String(current.league_id));
       currentSeasonSchedule = await buildCurrentSeasonSchedule(current.league_id, currentStandings, rosterMap);
 
-      // Build an all-time matchup table limited to teams currently in BFA.
-      // The full historical head-to-head table remains available below.
-      const leagueTeamsByOwner = new Map();
-      for (const meta of Object.values(rosterMap)) {
-        const key = String(meta.owner_username || meta.owner_name || '').toLowerCase();
-        if (key) leagueTeamsByOwner.set(key, meta);
-      }
-      for (const [ownerKey, hub] of Object.entries(ownerHubs)) {
-        hub.leagueMatchups = Object.entries(hub.headToHead || {})
-          .filter(([key, record]) =>
-            key !== ownerKey &&
-            leagueTeamsByOwner.has(key) &&
-            (record.wins + record.losses + record.ties) > 0
-          )
-          .map(([key, record]) => {
-            const meta = leagueTeamsByOwner.get(key);
-            const games = record.wins + record.losses + record.ties;
-            return {
-              key,
-              wins: record.wins,
-              losses: record.losses,
-              ties: record.ties,
-              pf: record.pf,
-              pa: record.pa,
-              games,
-              teamName: meta.team_name || record.owner || key,
-              ownerName: meta.owner_name || null,
-              avatar: meta.team_avatar || meta.owner_avatar || null,
-              winPct: (record.wins + record.ties * 0.5) / Math.max(1, games)
-            };
-          })
-          .sort((a, b) => a.teamName.localeCompare(b.teamName));
-      }
-
       const list = [];
       for (const rid of Object.keys(rosterMap)) {
         const meta = rosterMap[rid];
@@ -579,29 +545,6 @@
                 </div>
               {/if}
             </div>
-            {#if roster.owner_hub.leagueMatchups?.length}
-              <div class="records-head h2h-head">
-                <div class="records-title">League Matchups</div>
-                <div class="records-sub">All-time regular-season record vs current BFA teams</div>
-              </div>
-              <div class="league-matchups-list" data-testid="league-matchups-list">
-                <div class="league-matchups-heading">
-                  <span>Team</span>
-                  <span>Record</span>
-                  <span>Win %</span>
-                </div>
-                {#each roster.owner_hub.leagueMatchups as matchup (matchup.key)}
-                  <div class="league-matchup-row">
-                    <div class="league-matchup-team">
-                      <img src={matchup.avatar || ''} alt="" on:error={(e) => (e.currentTarget.style.visibility = 'hidden')} />
-                      <div><strong>{matchup.teamName}</strong><small>{matchup.ownerName || 'BFA owner'}</small></div>
-                    </div>
-                    <div class="league-matchup-record">{matchup.wins}–{matchup.losses}{#if matchup.ties}–{matchup.ties}{/if}</div>
-                    <div class="league-matchup-pct">{(matchup.winPct * 100).toFixed(1)}%</div>
-                  </div>
-                {/each}
-              </div>
-            {/if}
             {#if roster.owner_hub.headToHeadRecords?.length}
               <div class="records-head h2h-head">
                 <div class="records-title">Head-to-Head Records</div>
@@ -995,17 +938,6 @@
   .rivalry-team { display: flex; align-items: center; gap: .5rem; min-width: 0; }
   .rivalry-team img { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; background: var(--surface-2); flex-shrink: 0; }
   .rivalry-team strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .league-matchups-list { margin: .35rem 0 1rem; border: 1px solid var(--border-subtle); border-radius: 6px; overflow: hidden; }
-  .league-matchups-heading, .league-matchup-row { display: grid; grid-template-columns: minmax(0, 1fr) 80px 64px; align-items: center; gap: .75rem; padding: .55rem .75rem; }
-  .league-matchups-heading { background: var(--bg-base); color: var(--text-tertiary); font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
-  .league-matchup-row { border-top: 1px solid var(--border-subtle); min-width: 0; }
-  .league-matchup-team { display: flex; align-items: center; gap: .55rem; min-width: 0; }
-  .league-matchup-team img { width: 30px; height: 30px; border-radius: 5px; object-fit: cover; flex: 0 0 auto; background: var(--surface-2); }
-  .league-matchup-team div { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
-  .league-matchup-team strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-size: .82rem; }
-  .league-matchup-team small { color: var(--text-tertiary); font-size: .68rem; }
-  .league-matchup-record, .league-matchup-pct { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; color: var(--text-secondary); font-size: .78rem; }
-  .league-matchup-pct { color: var(--accent); }
   .season-schedule {
     margin: 0.25rem 0 1.1rem; padding: 0.95rem 1rem 1.05rem;
     background: var(--surface-2); border: 1px solid var(--border-subtle); border-radius: var(--r-sm);
@@ -1213,10 +1145,6 @@
     .bench-grid { grid-template-columns: 1fr; }
     .schedule-list { grid-template-columns: 1fr; }
     .schedule-row { grid-template-columns: 60px minmax(0, 1fr) auto; gap: .45rem; padding: .5rem; }
-    .league-matchups-heading, .league-matchup-row { grid-template-columns: minmax(0, 1fr) 62px 52px; gap: .35rem; padding: .5rem; }
-    .league-matchup-team img { width: 26px; height: 26px; }
-    .league-matchup-team strong { font-size: .74rem; }
-    .league-matchup-team small, .league-matchup-record, .league-matchup-pct { font-size: .65rem; }
     .schedule-opponent { font-size: .72rem; }
     .player-pill { flex-wrap: wrap; padding: 0.4rem 0.5rem; }
     .pos-tags { width: 100%; margin-top: 0.3rem; justify-content: flex-end; }
