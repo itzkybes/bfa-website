@@ -8,14 +8,12 @@
  * historical shape that `lib/leagueCompute.client.js` already consumes.
  *
  * Key correctness rules (matches project policy):
- *   1. Team totals use Sleeper's team-level `custom_points` first (commissioner
- *      override), then `points` (the league-calculated total). Only if neither
- *      is supplied do we sum aligned selected-starter `starters_points`.
+ *   1. Team totals use Sleeper's `custom_points` when present; otherwise use
+ *      Sleeper's `points`. Never calculate a team total from starter points.
  *   2. Existing saved `teamAScore` / `teamBScore` values, including BFA
  *      overrides, are always preserved. New totals are added only when absent.
- *   3. `player_points` is NEVER written to the JSON — it can include unselected
- *      games and would corrupt per-player scoring for managers using manual
- *      game-selection. Player-level figures remain from `starters_points`.
+ *   3. `player_points` is NEVER written to the JSON. Player-level starter
+ *      figures remain in `starters_points` for individual player statistics.
  *
  * Usage:
  *   node scripts/regenerate-season-matchups.mjs
@@ -24,6 +22,9 @@
  *
  * Full-season mode is a manual operation. The scheduled workflow uses
  * --current-week; --week <year> <week> refreshes one completed week on demand.
+ * The scheduled generator deliberately refreshes a completed week only after
+ * one additional full fantasy week has passed. Manual --week runs use the same
+ * finalization buffer.
  */
 
 import fs from 'node:fs/promises';
@@ -38,14 +39,11 @@ const STATIC_DIR = path.resolve(__dirname, '..', 'static', 'season_matchups');
 const BASE = 'https://api.sleeper.app/v1';
 const ANCHOR_LEAGUE_ID = '1219816671624048640'; // current-season anchor (matches BASE_LEAGUE_ID in sleeperClient)
 
-function safeNum(v) {
-  const n = Number(v);
-  return isFinite(n) ? n : 0;
-}
-
 /**
- * Return Sleeper's authoritative team total, or use aligned starter points
- * only when the API did not provide a team-level value.
+ * Return Sleeper's team-level total only. A league commissioner override
+ * (custom_points) takes precedence over the standard league total (points).
+ * Starter/player point arrays are deliberately never used as a team-score
+ * fallback.
  */
 function computeParticipantPoints(entry) {
   if (!entry || typeof entry !== 'object') return null;
@@ -57,10 +55,89 @@ function computeParticipantPoints(entry) {
     if (Number.isFinite(total)) return Math.round(total * 100) / 100;
   }
 
-  const starters = Array.isArray(entry.starters) ? entry.starters : [];
-  const points = Array.isArray(entry.starters_points) ? entry.starters_points : [];
-  if (!starters.length || points.length !== starters.length) return null;
-  return Math.round(points.reduce((sum, value) => sum + safeNum(value), 0) * 100) / 100;
+  return null;
+}
+
+/**
+ * Build one week's matchup rows. This is the single source of truth used by
+ * both the full-season generator and the one-week generator so their team
+ * mapping, score precedence, and stale-row handling cannot drift apart.
+ */
+export function buildWeekRows(raw, {
+  week,
+  previousRows = [],
+  rosterMap = {},
+  completedThroughWeek = 0,
+} = {}) {
+  const byMatch = {};
+  for (const entry of raw) {
+    const matchupId = entry.matchup_id ?? entry.matchupId ?? null;
+    if (matchupId == null) continue;
+    if (!byMatch[matchupId]) byMatch[matchupId] = [];
+    byMatch[matchupId].push(entry);
+  }
+
+  const rows = [];
+  let teamTotalsFromSleeper = 0;
+  let teamTotalsMissing = 0;
+
+  for (const [mid, entries] of Object.entries(byMatch)) {
+    if (entries.length !== 2) continue;
+    const [a, b] = entries;
+    const aId = String(a.roster_id ?? ''), bId = String(b.roster_id ?? '');
+    const aMeta = rosterMap[aId] || {}, bMeta = rosterMap[bId] || {};
+    const teamA = {
+      rosterId: aId, name: aMeta.team_name ?? null, ownerName: aMeta.owner_name ?? null,
+      starters: Array.isArray(a.starters) ? a.starters : [],
+      starters_points: Array.isArray(a.starters_points) ? a.starters_points : [],
+    };
+    const teamB = {
+      rosterId: bId, name: bMeta.team_name ?? null, ownerName: bMeta.owner_name ?? null,
+      starters: Array.isArray(b.starters) ? b.starters : [],
+      starters_points: Array.isArray(b.starters_points) ? b.starters_points : [],
+    };
+    const row = { matchup_id: Number(mid) || mid, week, teamA, teamB };
+    const prior = previousRows.find((candidate) => String(candidate.matchup_id) === String(row.matchup_id));
+
+    const scoreA = computeParticipantPoints(a);
+    const scoreB = computeParticipantPoints(b);
+    const hasPriorA = prior && Object.prototype.hasOwnProperty.call(prior, 'teamAScore');
+    const hasPriorB = prior && Object.prototype.hasOwnProperty.call(prior, 'teamBScore');
+
+    if (hasPriorA) row.teamAScore = prior.teamAScore;
+    else if (week <= completedThroughWeek && scoreA != null) row.teamAScore = scoreA;
+
+    if (hasPriorB) row.teamBScore = prior.teamBScore;
+    else if (week <= completedThroughWeek && scoreB != null) row.teamBScore = scoreB;
+
+    for (const entry of [a, b]) {
+      if (computeParticipantPoints(entry) != null) teamTotalsFromSleeper++;
+      else teamTotalsMissing++;
+    }
+    rows.push(row);
+  }
+
+  const rebuiltMatchups = rows.length;
+  const rebuiltMatchupIds = new Set(rows.map((row) => String(row.matchup_id)));
+  for (const previousRow of previousRows) {
+    if (!rebuiltMatchupIds.has(String(previousRow.matchup_id))) rows.push(previousRow);
+  }
+
+  return { rows, rebuiltMatchups, teamTotalsFromSleeper, teamTotalsMissing };
+}
+
+/**
+ * Return the newest week that has had a full additional week to settle.
+ * If Sleeper is currently on week N, week N-1 just ended and is intentionally
+ * held back; the weekly job refreshes through N-2 instead.
+ */
+export function getLatestFinalizedWeek(season, format) {
+  if (!season || !format) return 0;
+  if (season.status === 'complete') return format.playoffEnd;
+
+  const currentLeg = Number(season.current_leg);
+  if (!Number.isInteger(currentLeg) || currentLeg < 3) return 0;
+  return Math.max(0, Math.min(currentLeg - 2, format.playoffEnd));
 }
 
 async function get(url) {
@@ -232,45 +309,12 @@ async function generateSeasonJson(season) {
       }
       continue;
     }
-    const byMatch = {};
-    for (const entry of raw) {
-      const matchupId = entry.matchup_id ?? entry.matchupId ?? null;
-      if (matchupId == null) continue;
-      if (!byMatch[matchupId]) byMatch[matchupId] = [];
-      byMatch[matchupId].push(entry);
-    }
-    const weekRows = [];
-    for (const [mid, entries] of Object.entries(byMatch)) {
-      if (entries.length !== 2) continue;
-      const [a, b] = entries;
-      const aId = String(a.roster_id ?? ''), bId = String(b.roster_id ?? '');
-      const aMeta = rosterMap[aId] || {}, bMeta = rosterMap[bId] || {};
-      const teamA = { rosterId: aId, name: aMeta.team_name ?? null, ownerName: aMeta.owner_name ?? null, starters: Array.isArray(a.starters) ? a.starters : [], starters_points: Array.isArray(a.starters_points) ? a.starters_points : [] };
-      const teamB = { rosterId: bId, name: bMeta.team_name ?? null, ownerName: bMeta.owner_name ?? null, starters: Array.isArray(b.starters) ? b.starters : [], starters_points: Array.isArray(b.starters_points) ? b.starters_points : [] };
-      const row = { matchup_id: Number(mid) || mid, week, teamA, teamB };
-      const previousRow = (previous[String(week)] || []).find(
-        (candidate) => String(candidate.matchup_id) === String(row.matchup_id)
-      );
-      // Preserve every saved total because automatic and manual scores are
-      // no longer distinguished by metadata; only missing totals are filled.
-      const scoreA = computeParticipantPoints(a);
-      const scoreB = computeParticipantPoints(b);
-      const hasPriorA = previousRow && Object.prototype.hasOwnProperty.call(previousRow, 'teamAScore');
-      const hasPriorB = previousRow && Object.prototype.hasOwnProperty.call(previousRow, 'teamBScore');
-
-      // Saved totals are authoritative now that source metadata is not stored.
-      // Preserve them (especially manual/BFA corrections); only fill missing totals.
-      if (hasPriorA) row.teamAScore = previousRow.teamAScore;
-      else if (week <= completedThroughWeek && scoreA != null) row.teamAScore = scoreA;
-
-      if (hasPriorB) row.teamBScore = previousRow.teamBScore;
-      else if (week <= completedThroughWeek && scoreB != null) row.teamBScore = scoreB;
-      weekRows.push(row);
-    }
-    const rebuiltMatchupIds = new Set(weekRows.map((row) => String(row.matchup_id)));
-    for (const previousRow of previousWeekRows) {
-      if (!rebuiltMatchupIds.has(String(previousRow.matchup_id))) weekRows.push(previousRow);
-    }
+    const { rows: weekRows } = buildWeekRows(raw, {
+      week,
+      previousRows: previousWeekRows,
+      rosterMap,
+      completedThroughWeek,
+    });
     if (weekRows.length) { weeks[String(week)] = weekRows; totalMatchups += weekRows.length; }
   }
   const payload = { playoff_week_start: format.playoffStart, playoff_week_end: format.playoffEnd, playoff_teams: format.playoffTeams, toilet_bowl_teams: format.toiletBowlTeams, ...weeks };
@@ -278,10 +322,9 @@ async function generateSeasonJson(season) {
 }
 
 /**
- * Refresh exactly one completed week. Existing weeks other than the target
- * are never rebuilt or modified. Automatically generated Sleeper totals may
- * be refreshed for scoring corrections; BFA overrides and unmarked legacy
- * scores are always protected.
+ * Refresh exactly one finalized week with the same row builder as the
+ * full-season generator. Other weeks are never rebuilt or modified, and
+ * previously saved totals remain authoritative.
  */
 async function syncCompletedWeek(season, week) {
   if (!season) throw new Error('Could not identify the requested BFA season.');
@@ -297,12 +340,12 @@ async function syncCompletedWeek(season, week) {
   if (week > format.playoffEnd) {
     throw new Error('Week ' + week + ' is beyond the configured season end (week ' + format.playoffEnd + ') for ' + season.season + '.');
   }
-  const currentLeg = Number(season.current_leg);
-  const completedThroughWeek = season.status === 'complete'
-    ? format.playoffEnd
-    : Number.isInteger(currentLeg) && currentLeg > 1 ? Math.min(currentLeg - 1, format.playoffEnd) : 0;
-  if (week > completedThroughWeek) {
-    throw new Error(`Week ${week} is not completed yet for season ${season.season} (completed through week ${completedThroughWeek}).`);
+  const finalizedThroughWeek = getLatestFinalizedWeek(season, format);
+  if (week > finalizedThroughWeek) {
+    throw new Error(
+      `Week ${week} is not ready for refresh in season ${season.season}; ` +
+      `Sleeper's one-week finalization buffer currently allows through week ${finalizedThroughWeek}.`
+    );
   }
 
   const outPath = path.join(STATIC_DIR, `${season.season}.json`);
@@ -323,69 +366,27 @@ async function syncCompletedWeek(season, week) {
     throw new Error(`Sleeper returned no matchup data for completed week ${week}; leaving the JSON untouched.`);
   }
 
-  const byMatch = {};
-  for (const entry of raw) {
-    const matchupId = entry.matchup_id ?? entry.matchupId ?? null;
-    if (matchupId == null) continue;
-    if (!byMatch[matchupId]) byMatch[matchupId] = [];
-    byMatch[matchupId].push(entry);
-  }
-
   const previousRows = Array.isArray(existing[String(week)]) ? existing[String(week)] : [];
-  const nextRows = [];
-  let teamTotalsFromSleeper = 0;
-  let teamTotalsFromStarterFallback = 0;
+  const {
+    rows: nextRows,
+    rebuiltMatchups,
+    teamTotalsFromSleeper,
+    teamTotalsMissing,
+  } = buildWeekRows(raw, {
+    week,
+    previousRows,
+    rosterMap,
+    completedThroughWeek: finalizedThroughWeek,
+  });
 
-  for (const [mid, entries] of Object.entries(byMatch)) {
-    if (entries.length !== 2) continue;
-    const [a, b] = entries;
-    const aId = String(a.roster_id ?? ''), bId = String(b.roster_id ?? '');
-    const aMeta = rosterMap[aId] || {}, bMeta = rosterMap[bId] || {};
-    const teamA = {
-      rosterId: aId, name: aMeta.team_name ?? null, ownerName: aMeta.owner_name ?? null,
-      starters: Array.isArray(a.starters) ? a.starters : [],
-      starters_points: Array.isArray(a.starters_points) ? a.starters_points : [],
-    };
-    const teamB = {
-      rosterId: bId, name: bMeta.team_name ?? null, ownerName: bMeta.owner_name ?? null,
-      starters: Array.isArray(b.starters) ? b.starters : [],
-      starters_points: Array.isArray(b.starters_points) ? b.starters_points : [],
-    };
-    const row = { matchup_id: Number(mid) || mid, week, teamA, teamB };
-    const prior = previousRows.find((candidate) => String(candidate.matchup_id) === String(row.matchup_id));
-
-    const scoreA = computeParticipantPoints(a);
-    const scoreB = computeParticipantPoints(b);
-    const hasPriorA = prior && Object.prototype.hasOwnProperty.call(prior, 'teamAScore');
-    const hasPriorB = prior && Object.prototype.hasOwnProperty.call(prior, 'teamBScore');
-
-    // Keep all saved totals authoritative; only fill a total when no saved
-    // value exists, so manual/BFA corrections cannot be overwritten.
-    if (hasPriorA) row.teamAScore = prior.teamAScore;
-    else if (scoreA != null) row.teamAScore = scoreA;
-
-    if (hasPriorB) row.teamBScore = prior.teamBScore;
-    else if (scoreB != null) row.teamBScore = scoreB;
-
-    for (const entry of [a, b]) {
-      if (entry.custom_points != null || entry.points != null) teamTotalsFromSleeper++;
-      else if (computeParticipantPoints(entry) != null) teamTotalsFromStarterFallback++;
-    }
-    nextRows.push(row);
-  }
-
-  if (!nextRows.length) {
+  if (!rebuiltMatchups) {
     throw new Error(`No complete two-team matchups found for week ${week}; leaving the JSON untouched.`);
-  }
-  const rebuiltMatchupIds = new Set(nextRows.map((row) => String(row.matchup_id)));
-  for (const previousRow of previousRows) {
-    if (!rebuiltMatchupIds.has(String(previousRow.matchup_id))) nextRows.push(previousRow);
   }
 
   existing[String(week)] = nextRows;
   await fs.writeFile(outPath, JSON.stringify(existing, null, 2) + '\n', 'utf8');
   console.log(
-    `✓ Updated only ${season.season}.json week ${week} (${nextRows.length} matchups); ${teamTotalsFromSleeper} team totals came from Sleeper and ${teamTotalsFromStarterFallback} used starter fallback. BFA and unmarked saved overrides were preserved.`
+    `✓ Updated only ${season.season}.json week ${week} (${nextRows.length} matchups); ${teamTotalsFromSleeper} team totals came from Sleeper's custom_points/points fields, ${teamTotalsMissing} had no team-level total; existing saved totals were preserved.`
   );
 }
 
@@ -393,21 +394,34 @@ async function syncCompletedWeek(season, week) {
 async function syncCurrentCompletedWeek(season) {
   if (!season) throw new Error('Could not identify the current BFA season.');
   if (season.status === 'complete') {
-    console.log('No weekly refresh needed: the current BFA season is complete.');
+    console.log('No scheduled weekly refresh: the BFA season is complete.');
     return;
   }
-  const currentLeg = Number(season.current_leg);
-  const week = currentLeg - 1;
-  if (!Number.isInteger(currentLeg) || currentLeg < 2 || week < 1) {
-    throw new Error(`No completed week to sync (Sleeper current leg: ${season.current_leg ?? 'unknown'}).`);
+  const format = getSeasonFormat(season.season, {
+    playoff_week_start: season.playoff_week_start,
+    playoff_teams: season.playoff_teams,
+  }) ?? getSeasonFormat(season.season);
+  if (!format) throw new Error('No BFA season format found for ' + season.season + '.');
+
+  const week = getLatestFinalizedWeek(season, format);
+  if (week < 1) {
+    console.log(`No weekly refresh yet; the one-week finalization buffer has not elapsed (Sleeper current leg: ${season.current_leg ?? 'unknown'}).`);
+    return;
   }
+  console.log(`  Finalization buffer: waiting one full fantasy week; refreshing week ${week}.`);
   return syncCompletedWeek(season, week);
 }
 
 async function main() {
   const argv = process.argv.slice(2);
   const syncCurrentWeek = argv.includes('--current-week');
-  console.log(syncCurrentWeek ? '▶︎ Syncing current completed week only' : '▶︎ Regenerating season matchups');
+  const syncSelectedWeek = argv.includes('--week');
+  const operationLabel = syncCurrentWeek
+    ? '▶︎ Syncing current completed week only'
+    : syncSelectedWeek
+      ? '▶︎ Syncing selected week only'
+      : '▶︎ Regenerating season matchups';
+  console.log(operationLabel);
   console.log(`  Anchor league: ${ANCHOR_LEAGUE_ID}`);
   console.log(`  Output dir   : ${STATIC_DIR}`);
 
@@ -479,7 +493,9 @@ async function main() {
   console.log(`\n✔ done · ${written} file(s) written.`);
 }
 
-main().catch((e) => {
-  console.error('✗ regen failed:', e);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  main().catch((e) => {
+    console.error('✗ regen failed:', e);
+    process.exit(1);
+  });
+}
