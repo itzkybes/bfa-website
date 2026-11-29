@@ -1173,9 +1173,8 @@ main#content :is(.page, .wrap, .container, .block, .surface, .card, .panel) {
   min-width: 0;
 }
 
-main#content :is(.page, .page.wrap) {
+main#content .page {
   width: 100%;
-  max-width: 100%;
 }
 
 main#content :is(.block-head, .head-row, .page-head, .section-header) {
