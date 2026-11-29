@@ -2,7 +2,8 @@
 <script>
   import { onMount } from 'svelte';
   import { getSeasonsChain, BASE_LEAGUE_ID } from '$lib/api';
-  import { computeStandingsForLeague, computeParticipantPoints } from '$lib/compute';
+  import { computeStandingsForLeague } from '$lib/compute';
+  import { buildLeagueRecordBook } from '$lib/compute/leagueRecords';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
   import { avatarOrPlaceholder } from '$lib/utils/format';
@@ -12,17 +13,31 @@
   let error = null;
   let aggregatedRegular = [];
   let aggregatedPlayoff = [];
-  let singleSeasonRecords = [];
+  let singleSeasonWins = [];
+  let singleSeasonPoints = [];
   let marginsLargest = [];
   let marginsSmallest = [];
+  let highestCombinedMatchups = [];
+  let champions = [];
   let lowestWeeklyTotals = [];
   let highestScoringWeeks = [];
   let lowestScoringWeeks = [];
+  let highestPlayoffScoringWeeks = [];
   // Stable key across seasons: prefer owner_username (Sleeper username), fallback to owner_name.
   function stableKey(meta) {
     if (!meta) return null;
     const k = meta.owner_username || meta.owner_name || meta.owner_id;
     return k ? String(k).toLowerCase() : null;
+  }
+
+  // Keep team totals consistent with the League Record Book and saved overrides.
+  function readTeamScore(entry) {
+    for (const raw of [entry?.__final_score, entry?.custom_points, entry?.points]) {
+      if (raw == null || raw === '') continue;
+      const value = Number(raw);
+      if (Number.isFinite(value)) return Math.round(value * 100) / 100;
+    }
+    return null;
   }
 
   async function loadAll() {
@@ -41,26 +56,37 @@
 
       progress = 'Aggregating…';
 
-      // Best completed regular-season campaigns (exclude an active/incomplete season).
-      singleSeasonRecords = standingsResults.flatMap((result) => {
-        if (!result?.bracketComplete) return [];
-        return (result.regularStandings || []).map((row) => {
-          const games = (row.wins || 0) + (row.losses || 0) + (row.ties || 0);
-          return {
-            season: result.season,
-            rosterId: row.rosterId,
-            team_name: row.team_name || 'Unknown team',
-            owner_name: row.owner_name || result.rosterMap?.[row.rosterId]?.owner_name || '',
-            avatar: row.avatar || result.rosterMap?.[row.rosterId]?.team_avatar || result.rosterMap?.[row.rosterId]?.owner_avatar || null,
-            wins: row.wins || 0,
-            losses: row.losses || 0,
-            winPct: games ? (((row.wins || 0) + (row.ties || 0) * 0.5) / games) * 100 : 0,
-            pf: row.pf || 0,
-            pa: row.pa || 0,
-            diff: (row.pf || 0) - (row.pa || 0)
-          };
-        });
-      }).sort((a, b) => (b.winPct - a.winPct) || (b.wins - a.wins) || (b.pf - a.pf)).slice(0, 10);
+      // Use the League Record Book as the single source for league-wide records.
+      const recordBook = buildLeagueRecordBook(standingsResults);
+      const teamWeekRow = (row, phase) => ({
+        key: `${row.season}-${row.week}-${row.rosterId}`,
+        season: row.season,
+        week: row.week,
+        phase,
+        points: row.points,
+        team_name: row.team,
+        owner_name: row.owner || '',
+        avatar: row.avatar || null
+      });
+      highestScoringWeeks = recordBook.highestRegularWeek.map((row) => teamWeekRow(row, 'Regular Season'));
+      lowestScoringWeeks = recordBook.lowestRegularWeek.map((row) => teamWeekRow(row, 'Regular Season'));
+      highestPlayoffScoringWeeks = recordBook.highestPlayoffWeek.map((row) => teamWeekRow(row, 'Playoffs'));
+      singleSeasonWins = recordBook.mostRegularSeasonWins;
+      singleSeasonPoints = recordBook.mostRegularSeasonPoints;
+      highestCombinedMatchups = recordBook.highestCombinedRegular;
+      champions = recordBook.champions;
+      marginsLargest = recordBook.largestRegularMargins.map((row, i) => ({
+        ...row, rank: i + 1,
+        teamAName: row.winner, teamBName: row.loser,
+        avatarA: row.winnerAvatar, avatarB: row.loserAvatar,
+        scoreA: row.winnerScore, scoreB: row.loserScore
+      }));
+      marginsSmallest = recordBook.closestRegularMargins.map((row, i) => ({
+        ...row, rank: i + 1,
+        teamAName: row.winner, teamBName: row.loser,
+        avatarA: row.winnerAvatar, avatarB: row.loserAvatar,
+        scoreA: row.winnerScore, scoreB: row.loserScore
+      }));
 
       // ---------- Aggregate regular + playoff by owner_username ----------
       const regAgg = {};
@@ -157,56 +183,6 @@
         return (b.wins - a.wins) || (b.pf - a.pf);
       });
 
-      // ---------- All-time margin records ----------
-      const allMargins = [];
-      for (const result of standingsResults) {
-        if (!result) continue;
-        const rmap = result.rosterMap || {};
-        const matchups = result.collectedMatchups || {};
-        const playoffMatchups = result.playoffMatchups || {};
-        const playoffStart = Number(result.playoffStart) || 19;
-        const playoffEnd = Number(result.playoffEnd) || playoffStart + 2;
-        for (const wk of Object.keys(matchups)) {
-          const week = Number(wk);
-          const weekEntries = week >= playoffStart && week <= playoffEnd
-            ? (playoffMatchups[wk] || [])
-            : matchups[wk];
-          if (!Array.isArray(weekEntries)) continue;
-          const byM = {};
-          for (let i = 0; i < weekEntries.length; i++) {
-            const entry = weekEntries[i];
-            const matchupId = entry.matchup_id ?? entry.matchupId ?? ('auto' + i);
-            if (!byM[matchupId]) byM[matchupId] = [];
-            byM[matchupId].push(entry);
-          }
-          for (const entries of Object.values(byM)) {
-            if (entries.length !== 2) continue;
-            const [a, b] = entries;
-            const aPts = computeParticipantPoints(a);
-            const bPts = computeParticipantPoints(b);
-            if (aPts === bPts) continue;
-            const aMeta = rmap[String(a.roster_id ?? a.rosterId ?? '')] || {};
-            const bMeta = rmap[String(b.roster_id ?? b.rosterId ?? '')] || {};
-            const winner = aPts > bPts ? aMeta : bMeta;
-            const loser = aPts > bPts ? bMeta : aMeta;
-            const winnerPts = Math.max(aPts, bPts);
-            const loserPts = Math.min(aPts, bPts);
-            allMargins.push({
-              season: result.season,
-              week: Number(wk),
-              margin: Math.round((winnerPts - loserPts) * 100) / 100,
-              teamAName: winner.team_name || 'Unknown team',
-              teamBName: loser.team_name || 'Unknown team',
-              avatarA: winner.team_avatar || winner.owner_avatar,
-              avatarB: loser.team_avatar || loser.owner_avatar,
-              scoreA: Math.round(winnerPts * 100) / 100,
-              scoreB: Math.round(loserPts * 100) / 100
-            });
-          }
-        }
-      }
-
-
       // Seed every team from every season first, so teams with zero
       // lowest-scoring weeks remain visible in the all-time table.
       const lowestByTeam = {};
@@ -237,11 +213,11 @@
         for (const wk of Object.keys(collected)) {
           const week = Number(wk);
           if (!Number.isFinite(week) || week < 1 || week >= playoffStart) continue;
-          const entries = (collected[wk] || []).filter((entry) => Number.isFinite(Number(entry.__final_score ?? entry.points)));
+          const entries = (collected[wk] || []).filter((entry) => readTeamScore(entry) != null);
           if (!entries.length) continue;
-          const lowest = Math.min(...entries.map((entry) => Number(entry.__final_score ?? entry.points)));
+          const lowest = Math.min(...entries.map((entry) => readTeamScore(entry)));
           for (const entry of entries) {
-            const points = Number(entry.__final_score ?? entry.points);
+            const points = readTeamScore(entry);
             if (Math.abs(points - lowest) > 1e-9) continue;
             const rid = String(entry.roster_id ?? entry.rosterId ?? ''), meta = rmap[rid] || {};
             const key = stableKey(meta) || String(meta.team_name || rid).toLowerCase();
@@ -256,47 +232,6 @@
       }
       lowestWeeklyTotals = Object.values(lowestByTeam).sort((a,b)=>b.count-a.count || a.team_name.localeCompare(b.team_name));
 
-      // Top and bottom individual team scores across completed regular-season weeks.
-      const weeklyTeamScores = [];
-      for (const result of standingsResults) {
-        if (!result) continue;
-        const rmap = result.rosterMap || {};
-        const playoffStart = Number(result.playoffStart) || 19;
-        const playoffEnd = Number(result.playoffEnd) || playoffStart + 2;
-        const playoffMatchups = result.playoffMatchups || {};
-        for (const [weekText, entries] of Object.entries(result.collectedMatchups || {})) {
-          const week = Number(weekText);
-          if (!Number.isInteger(week) || week < 1 || week > playoffEnd) continue;
-          const phaseEntries = week >= playoffStart ? (playoffMatchups[weekText] || []) : entries;
-          for (const entry of phaseEntries || []) {
-            const rawPoints = Number(entry.__final_score ?? entry.points);
-            if (!Number.isFinite(rawPoints)) continue;
-            const rid = String(entry.roster_id ?? entry.rosterId ?? '');
-            const meta = rmap[rid] || {};
-            weeklyTeamScores.push({
-              key: `${result.season}-${week}-${rid}`,
-              season: result.season,
-              week,
-              phase: week >= playoffStart ? 'Playoffs' : 'Regular Season',
-              points: Math.round(rawPoints * 100) / 100,
-              rosterId: rid,
-              team_name: meta.team_name || entry.__team_name || 'Unknown team',
-              owner_name: meta.owner_name || entry.__owner_name || '',
-              avatar: meta.team_avatar || meta.owner_avatar || null
-            });
-          }
-        }
-      }
-      highestScoringWeeks = weeklyTeamScores.slice().sort((a, b) =>
-        b.points - a.points || Number(b.season) - Number(a.season) || b.week - a.week
-      ).slice(0, 10);
-      lowestScoringWeeks = weeklyTeamScores.slice().sort((a, b) =>
-        a.points - b.points || Number(b.season) - Number(a.season) || b.week - a.week
-      ).slice(0, 10);
-
-      const sorted = allMargins.slice().sort((a, b) => b.margin - a.margin);
-      marginsLargest = sorted.slice(0, 10).map((r, i) => ({ ...r, rank: i + 1 }));
-      marginsSmallest = sorted.slice().reverse().slice(0, 10).map((r, i) => ({ ...r, rank: i + 1 }));
     } catch (e) {
       console.error('[Records-Team] failed', e);
       error = e;
@@ -312,7 +247,7 @@
   <header class="page-head rise">
     <div class="eyebrow">All-Time · Team Records</div>
     <h1 class="page-title">Team Records</h1>
-    <p class="page-sub">The league’s all-time team leaderboard: career records, postseason success, and the biggest and closest matchups.</p>
+    <p class="page-sub">BFA’s all-time record book in one place: weekly scoring, single-season leaders, career totals, matchup records, and champions.</p>
   </header>
 
   {#if loading}
@@ -323,74 +258,94 @@
   {:else if error}
     <ErrorBoundary {error} onRetry={loadAll} context="team records" />
   {:else}
+    <div class="margins-grid">
+      <section class="block">
+        <div class="block-head"><h2 class="block-title">Regular Season — Highest Team Scores</h2><span class="block-sub">Top 10 completed regular-season weeks</span></div>
+        {#if highestScoringWeeks.length}
+          <div class="table-wrap"><table class="bfa-table weekly-record-table">
+            <colgroup><col style="width:7%" /><col style="width:42%" /><col style="width:13%" /><col style="width:10%" /><col style="width:28%" /></colgroup>
+            <thead><tr><th>Rank</th><th>Team</th><th>Season</th><th>Week</th><th class="col-num">Points</th></tr></thead>
+            <tbody>{#each highestScoringWeeks as row, i (row.key)}
+              <tr>
+                <td class="num">{i + 1}</td>
+                <td><div class="team-cell"><img class="team-avatar small" src={avatarOrPlaceholder(row.avatar, row.team_name)} alt={row.team_name} /><div><div class="team-name-cell">{row.team_name}</div>{#if row.owner_name}<div class="team-owner-cell">{row.owner_name}</div>{/if}</div></div></td>
+                <td>{row.season}</td><td>{row.week}</td><td class="col-num"><span class="num">{row.points.toFixed(2)}</span></td>
+              </tr>
+            {/each}</tbody>
+          </table></div>
+        {:else}<div class="empty-card">No completed regular-season weekly scores yet.</div>{/if}
+      </section>
+
+      <section class="block">
+        <div class="block-head"><h2 class="block-title">Regular Season — Lowest Team Scores</h2><span class="block-sub">Bottom 10 completed regular-season weeks</span></div>
+        {#if lowestScoringWeeks.length}
+          <div class="table-wrap"><table class="bfa-table weekly-record-table">
+            <colgroup><col style="width:7%" /><col style="width:42%" /><col style="width:13%" /><col style="width:10%" /><col style="width:28%" /></colgroup>
+            <thead><tr><th>Rank</th><th>Team</th><th>Season</th><th>Week</th><th class="col-num">Points</th></tr></thead>
+            <tbody>{#each lowestScoringWeeks as row, i (row.key)}
+              <tr>
+                <td class="num">{i + 1}</td>
+                <td><div class="team-cell"><img class="team-avatar small" src={avatarOrPlaceholder(row.avatar, row.team_name)} alt={row.team_name} /><div><div class="team-name-cell">{row.team_name}</div>{#if row.owner_name}<div class="team-owner-cell">{row.owner_name}</div>{/if}</div></div></td>
+                <td>{row.season}</td><td>{row.week}</td><td class="col-num"><span class="num">{row.points.toFixed(2)}</span></td>
+              </tr>
+            {/each}</tbody>
+          </table></div>
+        {:else}<div class="empty-card">No completed regular-season weekly scores yet.</div>{/if}
+      </section>
+    </div>
+
     <section class="block">
-      <div class="block-head"><h2 class="block-title">Highest Scoring Week — Top 10</h2><span class="block-sub">Top completed team-week scores · regular season + playoffs</span></div>
-      {#if highestScoringWeeks.length}
+      <div class="block-head"><h2 class="block-title">Playoffs — Highest Team Scores</h2><span class="block-sub">Top 10 · seeded championship bracket only</span></div>
+      {#if highestPlayoffScoringWeeks.length}
         <div class="table-wrap"><table class="bfa-table weekly-record-table">
-          <colgroup><col style="width:7%" /><col style="width:37%" /><col style="width:13%" /><col style="width:10%" /><col style="width:15%" /><col style="width:18%" /></colgroup>
-          <thead><tr><th>Rank</th><th>Team</th><th>Season</th><th>Week</th><th>Phase</th><th class="col-num">Points</th></tr></thead>
-          <tbody>{#each highestScoringWeeks as row, i (row.key)}
+          <colgroup><col style="width:7%" /><col style="width:42%" /><col style="width:13%" /><col style="width:10%" /><col style="width:28%" /></colgroup>
+          <thead><tr><th>Rank</th><th>Team</th><th>Season</th><th>Week</th><th class="col-num">Points</th></tr></thead>
+          <tbody>{#each highestPlayoffScoringWeeks as row, i (row.key)}
             <tr>
               <td class="num">{i + 1}</td>
               <td><div class="team-cell"><img class="team-avatar small" src={avatarOrPlaceholder(row.avatar, row.team_name)} alt={row.team_name} /><div><div class="team-name-cell">{row.team_name}</div>{#if row.owner_name}<div class="team-owner-cell">{row.owner_name}</div>{/if}</div></div></td>
-              <td>{row.season}</td><td>{row.week}</td><td>{row.phase}</td><td class="col-num"><span class="num">{row.points.toFixed(2)}</span></td>
+              <td>{row.season}</td><td>{row.week}</td><td class="col-num"><span class="num">{row.points.toFixed(2)}</span></td>
             </tr>
           {/each}</tbody>
         </table></div>
-      {:else}<div class="empty-card">No completed regular-season weekly scores yet.</div>{/if}
+      {:else}<div class="empty-card">No seeded-playoff weekly scores yet.</div>{/if}
     </section>
-    <section class="block">
-      <div class="block-head"><h2 class="block-title">Lowest Scoring Week — Top 10</h2><span class="block-sub">Lowest completed team-week scores · regular season + playoffs</span></div>
-      {#if lowestScoringWeeks.length}
-        <div class="table-wrap"><table class="bfa-table weekly-record-table">
-          <colgroup><col style="width:7%" /><col style="width:37%" /><col style="width:13%" /><col style="width:10%" /><col style="width:15%" /><col style="width:18%" /></colgroup>
-          <thead><tr><th>Rank</th><th>Team</th><th>Season</th><th>Week</th><th>Phase</th><th class="col-num">Points</th></tr></thead>
-          <tbody>{#each lowestScoringWeeks as row, i (row.key)}
-            <tr>
-              <td class="num">{i + 1}</td>
-              <td><div class="team-cell"><img class="team-avatar small" src={avatarOrPlaceholder(row.avatar, row.team_name)} alt={row.team_name} /><div><div class="team-name-cell">{row.team_name}</div>{#if row.owner_name}<div class="team-owner-cell">{row.owner_name}</div>{/if}</div></div></td>
-              <td>{row.season}</td><td>{row.week}</td><td>{row.phase}</td><td class="col-num"><span class="num">{row.points.toFixed(2)}</span></td>
-            </tr>
-          {/each}</tbody>
-        </table></div>
-      {:else}<div class="empty-card">No completed regular-season weekly scores yet.</div>{/if}
-    </section>
-    <section class="block">
-      <div class="block-head">
-        <h2 class="block-title">Best Single-Season Records</h2>
-        <span class="block-sub">Completed seasons · win % → wins → PF</span>
-      </div>
-      {#if singleSeasonRecords.length}
-        <div class="table-wrap">
-          <table class="bfa-table">
-            <thead><tr><th>Season</th><th>Team</th><th class="col-num">Record</th><th class="col-num">Win %</th><th class="col-num">PF</th><th class="col-num">PA</th><th class="col-num">Diff</th></tr></thead>
-            <tbody>
-              {#each singleSeasonRecords as row, idx (row.season + '-' + row.rosterId)}
-                <tr>
-                  <td><span class="num">{row.season}</span></td>
-                  <td>
-                    <div class="team-cell">
-                      <img class="team-avatar small" src={avatarOrPlaceholder(row.avatar, row.team_name)} alt={row.team_name} />
-                      <div>
-                        <div class="team-name-cell">{row.team_name}</div>
-                        {#if row.owner_name}<div class="team-owner-cell">{row.owner_name}</div>{/if}
-                      </div>
-                    </div>
-                  </td>
-                  <td class="col-num"><span class="num">{row.wins}–{row.losses}</span></td>
-                  <td class="col-num"><span class="num" class:leader-cell={idx === 0}>{row.winPct.toFixed(1)}%</span></td>
-                  <td class="col-num"><span class="num">{row.pf.toFixed(2)}</span></td>
-                  <td class="col-num"><span class="num muted">{row.pa.toFixed(2)}</span></td>
-                  <td class="col-num"><span class="num" class:positive={row.diff > 0} class:negative={row.diff < 0}>{row.diff > 0 ? '+' : ''}{row.diff.toFixed(2)}</span></td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {:else}
-        <div class="empty-card">No completed-season records are available yet.</div>
-      {/if}
-    </section>
+
+    <div class="margins-grid">
+      <section class="block">
+        <div class="block-head"><h2 class="block-title">Most Regular-Season Wins</h2><span class="block-sub">Top 10 completed regular seasons</span></div>
+        {#if singleSeasonWins.length}
+          <div class="table-wrap"><table class="bfa-table">
+            <thead><tr><th>Season</th><th>Team</th><th class="col-num">W–L</th><th class="col-num">PF</th></tr></thead>
+            <tbody>{#each singleSeasonWins as row, i (row.season + '-' + row.team)}
+              <tr>
+                <td>{row.season}</td>
+                <td><div class="team-cell"><img class="team-avatar small" src={avatarOrPlaceholder(row.avatar, row.team)} alt={row.team} /><div><div class="team-name-cell">{row.team}</div>{#if row.owner}<div class="team-owner-cell">{row.owner}</div>{/if}</div></div></td>
+                <td class="col-num"><span class="num">{row.wins}–{row.losses}</span></td>
+                <td class="col-num"><span class="num">{row.pf.toFixed(2)}</span></td>
+              </tr>
+            {/each}</tbody>
+          </table></div>
+        {:else}<div class="empty-card">No completed-season win records available yet.</div>{/if}
+      </section>
+
+      <section class="block">
+        <div class="block-head"><h2 class="block-title">Most Regular-Season Points For</h2><span class="block-sub">Top 10 completed regular seasons</span></div>
+        {#if singleSeasonPoints.length}
+          <div class="table-wrap"><table class="bfa-table">
+            <thead><tr><th>Season</th><th>Team</th><th class="col-num">PF</th><th class="col-num">W–L</th></tr></thead>
+            <tbody>{#each singleSeasonPoints as row, i (row.season + '-' + row.team)}
+              <tr>
+                <td>{row.season}</td>
+                <td><div class="team-cell"><img class="team-avatar small" src={avatarOrPlaceholder(row.avatar, row.team)} alt={row.team} /><div><div class="team-name-cell">{row.team}</div>{#if row.owner}<div class="team-owner-cell">{row.owner}</div>{/if}</div></div></td>
+                <td class="col-num"><span class="num">{row.pf.toFixed(2)}</span></td>
+                <td class="col-num"><span class="num">{row.wins}–{row.losses}</span></td>
+              </tr>
+            {/each}</tbody>
+          </table></div>
+        {:else}<div class="empty-card">No completed-season points-for records available yet.</div>{/if}
+      </section>
+    </div>
 
     <section class="block">
       <div class="block-head">
@@ -401,7 +356,7 @@
         <div class="table-wrap">
           <table class="bfa-table career-totals-table">
             <colgroup><col style="width:27%" /><col style="width:7%" /><col style="width:7%" /><col style="width:8%" /><col style="width:8%" /><col style="width:8%" /><col style="width:10%" /><col style="width:10%" /><col style="width:8%" /><col style="width:7%" /></colgroup>
-            <thead><tr><th>Team</th><th class="col-num" title="All-time regular-season wins">W</th><th class="col-num" title="All-time regular-season losses">L</th><th class="col-num" title="Win percentage, with ties counting as half a win">Win %</th><th class="col-num" title="Best win streak ever, in any season">Best Streak</th><th class="col-num" title="Worst losing streak ever, in any season">Worst Streak</th><th class="col-num" title="All-time points scored">Points For</th><th class="col-num" title="All-time points allowed">Points Against</th><th class="col-num" title="Average points scored per game">PF / Game</th><th class="col-num" title="Number of seasons played">Seasons</th></tr></thead>
+            <thead><tr><th>Team</th><th class="col-num" title="All-time regular-season wins">W</th><th class="col-num" title="All-time regular-season losses">L</th><th class="col-num" title="All-time regular-season win percentage">Win %</th><th class="col-num" title="Best win streak ever, in any season">Best Streak</th><th class="col-num" title="Worst losing streak ever, in any season">Worst Streak</th><th class="col-num" title="All-time points scored">Points For</th><th class="col-num" title="All-time points allowed">Points Against</th><th class="col-num" title="Average points scored per game">PF / Game</th><th class="col-num" title="Number of seasons played">Seasons</th></tr></thead>
             <tbody>
               {#each aggregatedRegular as row, idx (row.key)}
                 <tr>
@@ -548,6 +503,49 @@
         {:else}<div class="empty-card">No margin data.</div>{/if}
       </section>
     </div>
+    <section class="block">
+      <div class="block-head"><h2 class="block-title">Highest Combined Regular-Season Matchups</h2><span class="block-sub">Top 10 completed matchups</span></div>
+      {#if highestCombinedMatchups.length}
+        <div class="table-wrap"><table class="bfa-table combined-matchups-table">
+          <colgroup><col style="width: 11%" /><col style="width: 7%" /><col style="width: 66%" /><col style="width: 16%" /></colgroup>
+          <thead><tr><th>Season</th><th>Week</th><th>Matchup</th><th class="col-num">Combined</th></tr></thead>
+          <tbody>{#each highestCombinedMatchups as row, i (row.season + '-' + row.week + '-' + i)}
+            <tr>
+              <td>{row.season}</td><td>{row.week}</td>
+              <td class="combined-matchup-cell"><div class="combined-matchup">
+                <span class="combined-team">
+                  <img class="combined-team-avatar" src={avatarOrPlaceholder(row.teamAAvatar, row.teamA)} alt={row.teamA} />
+                  <span class="combined-team-details"><span class="combined-team-name">{row.teamA}</span><small>{row.scoreA.toFixed(2)}</small></span>
+                </span>
+                <span class="combined-vs">vs.</span>
+                <span class="combined-team">
+                  <img class="combined-team-avatar" src={avatarOrPlaceholder(row.teamBAvatar, row.teamB)} alt={row.teamB} />
+                  <span class="combined-team-details"><span class="combined-team-name">{row.teamB}</span><small>{row.scoreB.toFixed(2)}</small></span>
+                </span>
+              </div></td>
+              <td class="col-num"><span class="num">{row.combined.toFixed(2)}</span></td>
+            </tr>
+          {/each}</tbody>
+        </table></div>
+      {:else}<div class="empty-card">No completed regular-season matchups available yet.</div>{/if}
+    </section>
+
+    <section class="block">
+      <div class="block-head"><h2 class="block-title">BFA Champions</h2><span class="block-sub">Verified completed championship brackets</span></div>
+      {#if champions.length}
+        <div class="table-wrap"><table class="bfa-table champions-table">
+          <thead><tr><th>Season</th><th>Champion</th><th>Owner</th></tr></thead>
+          <tbody>{#each champions as row (row.season)}
+            <tr>
+              <td><span class="num">{row.season}</span></td>
+              <td><div class="team-cell"><span class="trophy-icon">🏆</span><img class="team-avatar small" src={avatarOrPlaceholder(row.avatar, row.team)} alt={row.team} /><span class="team-name-cell">{row.team}</span></div></td>
+              <td>{row.owner || 'Champion'}</td>
+            </tr>
+          {/each}</tbody>
+        </table></div>
+      {:else}<div class="empty-card">No completed championship brackets available yet.</div>{/if}
+    </section>
+
   {/if}
 </div>
 
@@ -579,6 +577,15 @@
   .block-head { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-subtle); gap: 1rem; flex-wrap: wrap; }
   .block-title { font-family: var(--font-display); font-size: 1.3rem; text-transform: uppercase; letter-spacing: 0.05em; margin: 0; }
   .block-sub { color: var(--text-tertiary); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.15em; font-weight: 700; }
+  .combined-matchups-table .combined-matchup-cell { white-space: nowrap; }
+  .combined-matchup { display: flex; align-items: center; flex-wrap: nowrap; white-space: nowrap; gap: .4rem; min-width: 0; overflow: hidden; }
+  .combined-team { display: flex; align-items: center; gap: .35rem; flex: 1 1 0; min-width: 0; }
+  .combined-team-avatar { width: 26px; height: 26px; border-radius: 6px; object-fit: cover; flex: 0 0 auto; background: var(--surface-2); }
+  .combined-team-details { min-width: 0; display: flex; align-items: baseline; flex-wrap: nowrap; gap: .25rem; white-space: nowrap; overflow: hidden; }
+  .combined-team-name { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .combined-matchup small { color: var(--text-secondary); font-variant-numeric: tabular-nums; flex: 0 0 auto; white-space: nowrap; }
+  .combined-vs { color: var(--text-tertiary); font-size: .7rem; text-transform: uppercase; flex: 0 0 auto; }
+  .trophy-icon { flex: 0 0 auto; }
   .table-wrap { width: 100%; overflow: hidden; }
   /* Compact tables preserve every column and statistic while using the page width efficiently. */
   .bfa-table { width: 100%; min-width: 0; table-layout: fixed; font-size: 0.84rem; }
@@ -665,6 +672,15 @@
     .team-name-cell { font-size: 0.92rem; }
     .team-avatar.small { width: 38px; height: 38px; }
     .team-owner-cell { display: none; }
+    .combined-matchups-table { font-size: .66rem; }
+    .combined-matchups-table tbody td { padding: .48rem .28rem; }
+    .combined-matchups-table thead th { padding: .5rem .28rem; }
+    .combined-matchup { gap: .2rem; }
+    .combined-team { gap: .2rem; }
+    .combined-team-avatar { width: 21px; height: 21px; border-radius: 4px; }
+    .combined-team-details { gap: .16rem; font-size: .64rem; }
+    .combined-matchup small { font-size: .62rem; }
+    .combined-vs { font-size: .56rem; }
     .low-weeks-table { font-size: .72rem; }
     .low-weeks-table .lw-rank-col { width: 8%; }
     .low-weeks-table .lw-team-col { width: 40%; }

@@ -88,14 +88,12 @@ export function addAdvancedOwnerStats(hubs, allSeasonResults, chain) {
       const weekly = weeklyByOwner[row.key] || [];
       if (weekly.length) {
         const total = weekly.reduce((sum, value) => sum + value, 0);
-        const scoring = row.hub.weeklyScoring ||= { totalWeeks: 0, highest: null, lowest: null, average: 0, _sumSquares: 0, _sum: 0 };
+        const scoring = row.hub.weeklyScoring ||= { totalWeeks: 0, highest: null, lowest: null, average: 0 };
         const priorCount = scoring.totalWeeks;
         scoring.totalWeeks += weekly.length;
         scoring.average = (scoring.average * priorCount + total) / scoring.totalWeeks;
         scoring.highest = scoring.highest == null ? Math.max(...weekly) : Math.max(scoring.highest, ...weekly);
         scoring.lowest = scoring.lowest == null ? Math.min(...weekly) : Math.min(scoring.lowest, ...weekly);
-        scoring._sumSquares += weekly.reduce((sum, value) => sum + value * value, 0);
-        scoring._sum += total;
       }
     }
 
@@ -130,13 +128,6 @@ export function addAdvancedOwnerStats(hubs, allSeasonResults, chain) {
 
   for (const [key, hub] of Object.entries(hubs)) {
     const stats = seasonStats[key] || {};
-    const scoring = hub.weeklyScoring;
-    if (scoring) {
-      const count = scoring.totalWeeks;
-      scoring.standardDeviation = Math.sqrt(Math.max(0, scoring._sumSquares / count - (scoring._sum / count) ** 2));
-      delete scoring._sumSquares;
-      delete scoring._sum;
-    }
     const opponents = Object.entries(hub.headToHead || {}).map(([opponentKey, record]) => ({
       key: opponentKey, ...record, games: record.wins + record.losses + record.ties,
       winPct: (record.wins + record.ties * 0.5) / Math.max(1, record.wins + record.losses + record.ties),

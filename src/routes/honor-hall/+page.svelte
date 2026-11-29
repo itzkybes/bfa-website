@@ -116,11 +116,9 @@
       for (const entry of entries || []) {
         const rosterId = String(entry.roster_id ?? entry.rosterId ?? '');
         if (!rosterId) continue;
-        const score = entry.__final_score != null
-          ? Number(entry.__final_score)
-          : Array.isArray(entry.starters_points)
-            ? entry.starters_points.reduce((sum, value) => sum + (Number(value) || 0), 0)
-            : null;
+        // Bracket team scores are the saved team-level final totals only.
+        // Player starter-point arrays are not a team-score fallback.
+        const score = entry.__final_score != null ? Number(entry.__final_score) : null;
         if (score != null && Number.isFinite(score)) scoresByWeek[week][rosterId] = score;
       }
     }
@@ -300,6 +298,9 @@
       const latest = active || chain[chain.length - 1];
       selectedSeason = urlSeason || (latest?.season != null ? String(latest.season) : String(latest?.league_id));
       playersMap = await playersPromise;
+
+      // Load only the selected season. The dropdown computes and caches other
+      // seasons on demand, so Honor Hall stays focused on one season at a time.
       await computeSeason(selectedSeason);
     } catch (e) {
       console.error('[Honor-Hall] failed', e);

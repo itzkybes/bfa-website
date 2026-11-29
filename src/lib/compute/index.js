@@ -12,3 +12,4 @@ export { computeStandingsForLeague } from './standings';
 export { buildWeeklyScoringTrends, buildRecentVsSeasonComparison, buildLeagueScoringHistory, buildStandingsMovementSeries } from './trends';
 export { getStandingsMovementFromSnapshots } from './standingsMovement';
 export { computeMatchupsForLeagueWeek } from './matchups';
+export { buildLeagueRecordBook } from './leagueRecords.js';
