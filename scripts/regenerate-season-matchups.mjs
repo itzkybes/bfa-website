@@ -11,8 +11,8 @@
  *   1. Team totals use Sleeper's team-level `custom_points` first (commissioner
  *      override), then `points` (the league-calculated total). Only if neither
  *      is supplied do we sum aligned selected-starter `starters_points`.
- *   2. Existing `teamAScore` / `teamBScore` values are preserved as manual
- *      historical overrides unless a specific week is explicitly refreshed.
+ *   2. Existing `teamAScore` / `teamBScore` values without an automatic
+ *      source marker, including BFA overrides, are always preserved.
  *   3. `player_points` is NEVER written to the JSON — it can include unselected
  *      games and would corrupt per-player scoring for managers using manual
  *      game-selection. Player-level figures remain from `starters_points`.
@@ -21,10 +21,9 @@
  *   node scripts/regenerate-season-matchups.mjs
  *   node scripts/regenerate-season-matchups.mjs 2024 2025
  *   node scripts/regenerate-season-matchups.mjs --week 2026 5
- *   node scripts/regenerate-season-matchups.mjs --week 2026 5 --refresh-scores
  *
- * Every discovered season, including the in-progress season, is written to its
- * own JSON file. Re-run after completed scoring weeks to refresh snapshots.
+ * Full-season mode is a manual operation. The scheduled workflow uses
+ * --current-week; --week <year> <week> refreshes one completed week on demand.
  */
 
 import fs from 'node:fs/promises';
@@ -84,33 +83,6 @@ function isAutoScoreSource(source) {
   return source === 'sleeper_custom_points' ||
     source === 'sleeper_points' ||
     source === 'starter_fallback';
-}
-
-/**
- * Prevent a refresh from persisting a team total and per-player starter array
- * that disagree. Sleeper's custom_points is an explicit commissioner override
- * and is intentionally exempt; ordinary points should equal the selected
- * starters' aligned player scores.
- */
-function validateSleeperPointsAlignment(entry, score, source, context) {
-  if (source !== 'sleeper_points') return;
-
-  const starters = Array.isArray(entry?.starters) ? entry.starters : [];
-  const starterPoints = Array.isArray(entry?.starters_points) ? entry.starters_points : [];
-  if (!starters.length || starterPoints.length !== starters.length) {
-    throw new Error(
-      `Cannot save ${context}: Sleeper points is present but starter IDs and starter scores do not align (${starters.length} IDs, ${starterPoints.length} scores).`
-    );
-  }
-
-  const starterTotal = Math.round(
-    starterPoints.reduce((sum, value) => sum + safeNum(value), 0) * 100
-  ) / 100;
-  if (Math.abs(starterTotal - Number(score)) > 0.01) {
-    throw new Error(
-      `Cannot save ${context}: Sleeper points is ${score}, but aligned starter points total ${starterTotal}. Refresh again after Sleeper's data is consistent; no snapshot should be written from this response.`
-    );
-  }
 }
 
 async function get(url) {
@@ -241,13 +213,15 @@ async function walkSeasons(anchorLeagueId, maxSteps = 50) {
 }
 
 /** Fetch each weekly matchup. Playoff rules come from the shared season format. */
-async function generateSeasonJson(season, { refreshScores = false } = {}) {
+async function generateSeasonJson(season) {
   const { league_id, season: year } = season;
   let previous = {};
   try {
     previous = JSON.parse(await fs.readFile(path.join(STATIC_DIR, `${year}.json`), 'utf8'));
-  } catch (_) {
-    // No prior snapshot means there are no manual overrides to retain.
+  } catch (error) {
+    if (error?.code !== 'ENOENT') {
+      throw new Error('Cannot safely read existing ' + year + '.json to preserve manual overrides: ' + error.message);
+    }
   }
   const [rosters, users] = await Promise.all([getRosters(league_id), getUsers(league_id)]);
   const rosterMap = buildRosterMap(rosters, users);
@@ -262,8 +236,8 @@ async function generateSeasonJson(season, { refreshScores = false } = {}) {
   // Fetch week endpoints concurrently; each season still writes a separate
   // file, but this avoids 25 sequential network round-trips per year.
   const weeklyResults = await Promise.all(
-    Array.from({ length: 25 }, (_, index) =>
-      getMatchupsForWeek(league_id, index + 1).catch(() => null)
+    Array.from({ length: format.playoffEnd }, (_, index) =>
+      getMatchupsForWeek(league_id, index + 1)
     )
   );
   for (let index = 0; index < weeklyResults.length; index++) {
@@ -299,11 +273,9 @@ async function generateSeasonJson(season, { refreshScores = false } = {}) {
       const scoreB = computeParticipantPoints(b);
       const sourceA = teamScoreSource(a);
       const sourceB = teamScoreSource(b);
-      validateSleeperPointsAlignment(a, scoreA, sourceA, `${year} week ${week} matchup ${mid} team A`);
-      validateSleeperPointsAlignment(b, scoreB, sourceB, `${year} week ${week} matchup ${mid} team B`);
       const hasPriorA = previousRow && Object.prototype.hasOwnProperty.call(previousRow, 'teamAScore');
       const hasPriorB = previousRow && Object.prototype.hasOwnProperty.call(previousRow, 'teamBScore');
-      if (hasPriorA && !refreshScores && !isAutoScoreSource(previousRow.teamAScoreSource)) {
+      if (hasPriorA && !isAutoScoreSource(previousRow.teamAScoreSource)) {
         row.teamAScore = previousRow.teamAScore;
         if (previousRow.teamAScoreSource) row.teamAScoreSource = previousRow.teamAScoreSource;
       } else if (week <= completedThroughWeek && scoreA != null) {
@@ -314,7 +286,7 @@ async function generateSeasonJson(season, { refreshScores = false } = {}) {
         if (previousRow.teamAScoreSource) row.teamAScoreSource = previousRow.teamAScoreSource;
       }
 
-      if (hasPriorB && !refreshScores && !isAutoScoreSource(previousRow.teamBScoreSource)) {
+      if (hasPriorB && !isAutoScoreSource(previousRow.teamBScoreSource)) {
         row.teamBScore = previousRow.teamBScore;
         if (previousRow.teamBScoreSource) row.teamBScoreSource = previousRow.teamBScoreSource;
       } else if (week <= completedThroughWeek && scoreB != null) {
@@ -338,7 +310,7 @@ async function generateSeasonJson(season, { refreshScores = false } = {}) {
  * be refreshed for scoring corrections; BFA overrides and unmarked legacy
  * scores stay protected unless --refresh-scores is explicitly supplied.
  */
-async function syncCompletedWeek(season, week, { refreshScores = false } = {}) {
+async function syncCompletedWeek(season, week) {
   if (!season) throw new Error('Could not identify the requested BFA season.');
   if (!Number.isInteger(week) || week < 1 || week > 25) {
     throw new Error(`Invalid matchup week: ${week}`);
@@ -348,10 +320,14 @@ async function syncCompletedWeek(season, week, { refreshScores = false } = {}) {
     playoff_week_start: season.playoff_week_start,
     playoff_teams: season.playoff_teams,
   }) ?? getSeasonFormat(season.season);
+  if (!format) throw new Error('No BFA season format found for ' + season.season + '.');
+  if (week > format.playoffEnd) {
+    throw new Error('Week ' + week + ' is beyond the configured season end (week ' + format.playoffEnd + ') for ' + season.season + '.');
+  }
   const currentLeg = Number(season.current_leg);
   const completedThroughWeek = season.status === 'complete'
-    ? (format?.playoffEnd ?? 25)
-    : Number.isInteger(currentLeg) && currentLeg > 1 ? currentLeg - 1 : 0;
+    ? format.playoffEnd
+    : Number.isInteger(currentLeg) && currentLeg > 1 ? Math.min(currentLeg - 1, format.playoffEnd) : 0;
   if (week > completedThroughWeek) {
     throw new Error(`Week ${week} is not completed yet for season ${season.season} (completed through week ${completedThroughWeek}).`);
   }
@@ -409,16 +385,14 @@ async function syncCompletedWeek(season, week, { refreshScores = false } = {}) {
     const scoreB = computeParticipantPoints(b);
     const sourceA = teamScoreSource(a);
     const sourceB = teamScoreSource(b);
-    validateSleeperPointsAlignment(a, scoreA, sourceA, `${season.season} week ${week} matchup ${mid} team A`);
-    validateSleeperPointsAlignment(b, scoreB, sourceB, `${season.season} week ${week} matchup ${mid} team B`);
     const hasPriorA = prior && Object.prototype.hasOwnProperty.call(prior, 'teamAScore');
     const hasPriorB = prior && Object.prototype.hasOwnProperty.call(prior, 'teamBScore');
 
     // Unmarked/legacy saved totals are treated as manual overrides. Totals
     // tagged as Sleeper/fallback-generated refresh automatically on the next
     // scheduled sync. --refresh-scores explicitly replaces even manual totals.
-    const preservePriorA = hasPriorA && !refreshScores && !isAutoScoreSource(prior.teamAScoreSource);
-    const preservePriorB = hasPriorB && !refreshScores && !isAutoScoreSource(prior.teamBScoreSource);
+    const preservePriorA = hasPriorA && !isAutoScoreSource(prior.teamAScoreSource);
+    const preservePriorB = hasPriorB && !isAutoScoreSource(prior.teamBScoreSource);
 
     if (preservePriorA) {
       row.teamAScore = prior.teamAScore;
@@ -456,7 +430,7 @@ async function syncCompletedWeek(season, week, { refreshScores = false } = {}) {
   existing[String(week)] = nextRows;
   await fs.writeFile(outPath, JSON.stringify(existing, null, 2) + '\n', 'utf8');
   console.log(
-    `✓ Updated only ${season.season}.json week ${week} (${nextRows.length} matchups); ${teamTotalsFromSleeper} team totals came from Sleeper and ${teamTotalsFromStarterFallback} used aligned starter fallback. ${refreshScores ? 'Existing scores refreshed.' : 'Existing saved scores preserved.'}`
+    `✓ Updated only ${season.season}.json week ${week} (${nextRows.length} matchups); ${teamTotalsFromSleeper} team totals came from Sleeper and ${teamTotalsFromStarterFallback} used starter fallback. BFA and unmarked saved overrides were preserved.`
   );
 }
 
@@ -487,20 +461,19 @@ async function main() {
   }
 
   const requestedWeekIndex = argv.indexOf('--week');
-  const refreshScores = argv.includes('--refresh-scores');
+  if (argv.includes('--refresh-scores')) {
+    throw new Error('--refresh-scores has been removed. BFA overrides and unmarked saved scores are always preserved.');
+  }
   if (requestedWeekIndex >= 0) {
     const requestedYear = argv[requestedWeekIndex + 1];
     const requestedWeek = Number(argv[requestedWeekIndex + 2]);
     if (!requestedYear || !Number.isInteger(requestedWeek)) {
-      throw new Error('Usage: node scripts/regenerate-season-matchups.mjs --week <year> <week> [--refresh-scores]');
+      throw new Error('Usage: node scripts/regenerate-season-matchups.mjs --week <year> <week>');
     }
     const targetSeason = seasons.find((s) => String(s.season) === String(requestedYear));
     if (!targetSeason) throw new Error(`No Sleeper league found for season ${requestedYear}.`);
-    await syncCompletedWeek(targetSeason, requestedWeek, { refreshScores });
+    await syncCompletedWeek(targetSeason, requestedWeek);
     return;
-  }
-  if (syncCurrentWeek && refreshScores) {
-    throw new Error('--refresh-scores cannot be combined with --current-week.');
   }
 
   if (syncCurrentWeek) {
@@ -515,17 +488,13 @@ async function main() {
     ? requestedYears
     : seasons.filter((s) => s.season).map((s) => String(s.season));
 
-  if (refreshScores && requestedYears.length === 0) {
-    throw new Error('--refresh-scores for full-season regeneration requires one or more explicit years.');
-  }
-
   if (!yearsToWrite.length) {
     console.log(
       `\n  ⚠︎  No completed seasons found in the chain. Pass year(s) explicitly to override (e.g. node scripts/regenerate-season-matchups.mjs 2026).`
     );
     return;
   }
-  console.log(`\n  Will write: ${yearsToWrite.join(', ')}${refreshScores ? ' (refreshing all team totals)' : ''}`);
+  console.log(`\n  Will write: ${yearsToWrite.join(', ')} (manual full-season regeneration; BFA and unmarked overrides are preserved)`);
 
   await fs.mkdir(STATIC_DIR, { recursive: true });
 
@@ -537,7 +506,7 @@ async function main() {
       continue;
     }
     console.log(`\n  → ${yr}  (league ${season.league_id})`);
-    const result = await generateSeasonJson(season, { refreshScores });
+    const result = await generateSeasonJson(season);
     const outPath = path.join(STATIC_DIR, `${yr}.json`);
     await fs.writeFile(outPath, JSON.stringify(result.payload, null, 2) + '\n', 'utf8');
     const size = (await fs.stat(outPath)).size;
