@@ -32,7 +32,11 @@ values remain explicit historical overrides unless a specific week is refreshed.
 Newly generated team totals carry a `teamAScoreSource`/`teamBScoreSource`
 marker (`sleeper_custom_points`, `sleeper_points`, or `starter_fallback`).
 Scheduled weekly syncs refresh those generated totals when Sleeper posts a
-correction; unmarked/legacy totals are preserved as manual overrides.
+correction; unmarked/legacy totals are preserved as manual overrides. Before
+writing, the generator verifies that an ordinary Sleeper `points` total matches
+the aligned selected-starter point sum. If those disagree or the arrays do not
+align, the refresh fails without replacing the saved week. `custom_points` is
+exempt because it is an explicit commissioner override.
 
 Refresh one completed week without touching the other weeks:
 
