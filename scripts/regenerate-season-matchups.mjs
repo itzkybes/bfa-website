@@ -330,10 +330,9 @@ async function generateSeasonJson(season) {
 }
 
 /**
- * Refresh exactly one completed week with the same row builder as the
- * full-season generator. Other weeks are never rebuilt or modified.
- * Previously saved totals are preserved by default; an explicit diagnostic
- * option can recalculate only the selected week's totals.
+ * Refresh exactly one finalized week with the same row builder as the
+ * full-season generator. Other weeks are never rebuilt or modified, and
+ * previously saved totals remain authoritative.
  */
 async function syncCompletedWeek(season, week) {
   if (!season) throw new Error('Could not identify the requested BFA season.');
