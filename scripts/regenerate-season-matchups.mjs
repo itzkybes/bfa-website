@@ -317,10 +317,10 @@ async function generateSeasonJson(season) {
 }
 
 /**
- * Refresh exactly one completed week. Existing weeks other than the target
- * are never rebuilt or modified. Automatically generated Sleeper totals may
- * be refreshed for scoring corrections; BFA overrides and unmarked legacy
- * scores are always protected.
+ * Refresh exactly one completed week with the same row builder as the
+ * full-season generator. Other weeks are never rebuilt or modified.
+ * Previously saved totals are preserved by default; an explicit diagnostic
+ * option can recalculate only the selected week's totals.
  */
 async function syncCompletedWeek(season, week, { preservePreviousScores = true } = {}) {
   if (!season) throw new Error('Could not identify the requested BFA season.');
@@ -407,7 +407,13 @@ async function syncCurrentCompletedWeek(season) {
 async function main() {
   const argv = process.argv.slice(2);
   const syncCurrentWeek = argv.includes('--current-week');
-  console.log(syncCurrentWeek ? '▶︎ Syncing current completed week only' : '▶︎ Regenerating season matchups');
+  const syncSelectedWeek = argv.includes('--week');
+  const operationLabel = syncCurrentWeek
+    ? '▶︎ Syncing current completed week only'
+    : syncSelectedWeek
+      ? '▶︎ Syncing selected week only'
+      : '▶︎ Regenerating season matchups';
+  console.log(operationLabel);
   console.log(`  Anchor league: ${ANCHOR_LEAGUE_ID}`);
   console.log(`  Output dir   : ${STATIC_DIR}`);
 
