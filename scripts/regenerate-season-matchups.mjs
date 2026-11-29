@@ -79,6 +79,33 @@ function isAutoScoreSource(source) {
     source === 'starter_fallback';
 }
 
+/**
+ * Prevent a refresh from persisting a team total and per-player starter array
+ * that disagree. Sleeper's custom_points is an explicit commissioner override
+ * and is intentionally exempt; ordinary points should equal the selected
+ * starters' aligned player scores.
+ */
+function validateSleeperPointsAlignment(entry, score, source, context) {
+  if (source !== 'sleeper_points') return;
+
+  const starters = Array.isArray(entry?.starters) ? entry.starters : [];
+  const starterPoints = Array.isArray(entry?.starters_points) ? entry.starters_points : [];
+  if (!starters.length || starterPoints.length !== starters.length) {
+    throw new Error(
+      `Cannot save ${context}: Sleeper points is present but starter IDs and starter scores do not align (${starters.length} IDs, ${starterPoints.length} scores).`
+    );
+  }
+
+  const starterTotal = Math.round(
+    starterPoints.reduce((sum, value) => sum + safeNum(value), 0) * 100
+  ) / 100;
+  if (Math.abs(starterTotal - Number(score)) > 0.01) {
+    throw new Error(
+      `Cannot save ${context}: Sleeper points is ${score}, but aligned starter points total ${starterTotal}. Refresh again after Sleeper's data is consistent; no snapshot should be written from this response.`
+    );
+  }
+}
+
 async function get(url) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -263,6 +290,10 @@ async function generateSeasonJson(season, { refreshScores = false } = {}) {
       // response, so weekly stat corrections flow into the snapshot.
       const scoreA = computeParticipantPoints(a);
       const scoreB = computeParticipantPoints(b);
+      const sourceA = teamScoreSource(a);
+      const sourceB = teamScoreSource(b);
+      validateSleeperPointsAlignment(a, scoreA, sourceA, `${year} week ${week} matchup ${mid} team A`);
+      validateSleeperPointsAlignment(b, scoreB, sourceB, `${year} week ${week} matchup ${mid} team B`);
       const hasPriorA = previousRow && Object.prototype.hasOwnProperty.call(previousRow, 'teamAScore');
       const hasPriorB = previousRow && Object.prototype.hasOwnProperty.call(previousRow, 'teamBScore');
       if (hasPriorA && !refreshScores && !isAutoScoreSource(previousRow.teamAScoreSource)) {
@@ -270,7 +301,7 @@ async function generateSeasonJson(season, { refreshScores = false } = {}) {
         if (previousRow.teamAScoreSource) row.teamAScoreSource = previousRow.teamAScoreSource;
       } else if (week <= completedThroughWeek && scoreA != null) {
         row.teamAScore = scoreA;
-        row.teamAScoreSource = teamScoreSource(a);
+        row.teamAScoreSource = sourceA;
       } else if (hasPriorA) {
         row.teamAScore = previousRow.teamAScore;
         if (previousRow.teamAScoreSource) row.teamAScoreSource = previousRow.teamAScoreSource;
@@ -281,7 +312,7 @@ async function generateSeasonJson(season, { refreshScores = false } = {}) {
         if (previousRow.teamBScoreSource) row.teamBScoreSource = previousRow.teamBScoreSource;
       } else if (week <= completedThroughWeek && scoreB != null) {
         row.teamBScore = scoreB;
-        row.teamBScoreSource = teamScoreSource(b);
+        row.teamBScoreSource = sourceB;
       } else if (hasPriorB) {
         row.teamBScore = previousRow.teamBScore;
         if (previousRow.teamBScoreSource) row.teamBScoreSource = previousRow.teamBScoreSource;
@@ -369,6 +400,10 @@ async function syncCompletedWeek(season, week, { refreshScores = false } = {}) {
 
     const scoreA = computeParticipantPoints(a);
     const scoreB = computeParticipantPoints(b);
+    const sourceA = teamScoreSource(a);
+    const sourceB = teamScoreSource(b);
+    validateSleeperPointsAlignment(a, scoreA, sourceA, `${season.season} week ${week} matchup ${mid} team A`);
+    validateSleeperPointsAlignment(b, scoreB, sourceB, `${season.season} week ${week} matchup ${mid} team B`);
     const hasPriorA = prior && Object.prototype.hasOwnProperty.call(prior, 'teamAScore');
     const hasPriorB = prior && Object.prototype.hasOwnProperty.call(prior, 'teamBScore');
 
@@ -383,7 +418,7 @@ async function syncCompletedWeek(season, week, { refreshScores = false } = {}) {
       if (prior.teamAScoreSource) row.teamAScoreSource = prior.teamAScoreSource;
     } else if (scoreA != null) {
       row.teamAScore = scoreA;
-      row.teamAScoreSource = teamScoreSource(a);
+      row.teamAScoreSource = sourceA;
     } else if (hasPriorA) {
       row.teamAScore = prior.teamAScore;
       if (prior.teamAScoreSource) row.teamAScoreSource = prior.teamAScoreSource;
@@ -394,7 +429,7 @@ async function syncCompletedWeek(season, week, { refreshScores = false } = {}) {
       if (prior.teamBScoreSource) row.teamBScoreSource = prior.teamBScoreSource;
     } else if (scoreB != null) {
       row.teamBScore = scoreB;
-      row.teamBScoreSource = teamScoreSource(b);
+      row.teamBScoreSource = sourceB;
     } else if (hasPriorB) {
       row.teamBScore = prior.teamBScore;
       if (prior.teamBScoreSource) row.teamBScoreSource = prior.teamBScoreSource;
