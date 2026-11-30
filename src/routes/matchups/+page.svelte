@@ -9,6 +9,7 @@
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
   import { avatarOrPlaceholder } from '$lib/utils/format';
   import { getSeasonFormat } from '$lib/compute/seasonFormat';
+  import { getCompletedWeekForLeague } from '$lib/compute/weekCutoff';
 
   let loading = true;
   let error = null;
@@ -164,9 +165,12 @@
     }
 
     const maxWeek = selectedSeasonFormat.playoffEnd;
-    selectedWeek = Number.isInteger(urlWeek) && urlWeek >= 1 && urlWeek <= maxWeek
+    const completedThrough = getCompletedWeekForLeague(leagueMeta, maxWeek);
+    const requestedWeekIsComplete = Number.isInteger(urlWeek) &&
+      urlWeek >= 1 && urlWeek <= maxWeek && urlWeek <= completedThrough;
+    selectedWeek = requestedWeekIsComplete
       ? urlWeek
-      : 1;
+      : Math.max(1, Math.min(maxWeek, completedThrough));
   }
 
   /**
