@@ -2,11 +2,12 @@
 <script>
   import { onMount } from 'svelte';
   import {
-    fetchWithCache,
+    fetchWithCache, getLeague,
     getSeasonsChain, BASE_LEAGUE_ID,
     pickActiveLeague, getRecentTransactions,
     getPlayersNba, getRosterMapWithOwners, playerHeadshot
   } from '$lib/api';
+  import { getSeasonFormat } from '$lib/compute/seasonFormat';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import SectionHeader from '$lib/components/SectionHeader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
@@ -149,10 +150,22 @@
         } catch (_) { /* keep fallback leagueId */ }
       }
 
-      const [_rosters, _users] = await Promise.all([
+      const [_rosters, _users, leagueMeta] = await Promise.all([
         fetchWithCache(`https://api.sleeper.app/v1/league/${encodeURIComponent(leagueId)}/rosters`, {}, CACHE_10_MIN),
-        fetchWithCache(`https://api.sleeper.app/v1/league/${encodeURIComponent(leagueId)}/users`, {}, CACHE_10_MIN)
+        fetchWithCache(`https://api.sleeper.app/v1/league/${encodeURIComponent(leagueId)}/users`, {}, CACHE_10_MIN),
+        getLeague(leagueId).catch(() => null)
       ]);
+      seasonLabel = String(leagueMeta?.season || seasonLabel || '');
+
+      // Transaction endpoints are week-scoped. Use this season's configured
+      // playoff end rather than a fixed scan limit so future season lengths
+      // and historic formats are handled consistently.
+      const transactionSeasonFormat = getSeasonFormat(seasonLabel, leagueMeta?.settings);
+      const configuredPlayoffStart = Number(leagueMeta?.settings?.playoff_week_start);
+      const transactionWeekEnd = transactionSeasonFormat?.playoffEnd ??
+        (Number.isInteger(configuredPlayoffStart) && configuredPlayoffStart > 1
+          ? configuredPlayoffStart + 2
+          : Number(leagueMeta?.settings?.last_scored_leg || leagueMeta?.settings?.leg || 1));
       rosters = _rosters;
       users = _users;
       await pickRandoPlayer();
@@ -200,7 +213,7 @@
       const [transactions, rmap] = await Promise.all([
         getRecentTransactions(leagueId, {
           weekFrom: 1,
-          weekTo: 25,
+          weekTo: Math.max(1, Number(transactionWeekEnd) || 1),
           limit: 18,
           onProgress: (partialTransactions) => {
             rawRecentTransactions = partialTransactions;
