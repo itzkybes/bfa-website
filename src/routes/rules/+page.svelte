@@ -122,13 +122,13 @@
           <span class="section-kicker">Start here</span>
           <h2 id="overview-title" class="block-title">League at a glance</h2>
         </div>
-        <span class="meta-line">{league?.settings?.num_teams ?? 11} teams · {league?.name ?? 'Badger Fantasy Association'}</span>
+        <span class="meta-line">{league?.settings?.num_teams ?? 14} teams · {league?.name ?? 'Badger Fantasy Association'}</span>
       </div>
       <div class="overview-grid">
         <div class="overview-item"><span class="overview-value">Head-to-head</span><span class="overview-label">Weekly matchups</span></div>
         <div class="overview-item"><span class="overview-value">9</span><span class="overview-label">Starting lineup slots</span></div>
         <div class="overview-item"><span class="overview-value">8</span><span class="overview-label">Championship teams</span></div>
-        <div class="overview-item"><span class="overview-value">3</span><span class="overview-label">Toilet Bowl teams</span></div>
+        <div class="overview-item"><span class="overview-value">6</span><span class="overview-label">Toilet Bowl teams</span></div>
       </div>
     </section>
 
@@ -187,18 +187,20 @@
       </div>
       <p class="section-intro">Teams compete head-to-head each week. The weekly score is based on the selected games from the nine players in each starting lineup.</p>
       <div class="competition-grid">
-        <div class="competition-card">
+        <div class="competition-card" data-testid="championship-bracket">
           <span class="competition-number">8 teams</span><h3>Championship Bracket</h3>
-          <p>The top eight teams advance to compete for the BFA championship.</p>
-          <span class="competition-foot">3 rounds · 1 week per round</span>
+          <p>Four opening-round matchups lead to two semifinals. The final week decides the championship and 3rd/4th place, while the opening-round teams outside the semifinals play through placement games to settle 5th–8th.</p>
+          <span class="competition-foot">3 rounds · 1 week each · 1st–8th place</span>
         </div>
-        <div class="competition-card">
-          <span class="competition-number">3 teams</span><h3>Toilet Bowl</h3>
-          <p>The remaining three teams compete to determine the league’s Biggest Loser.</p>
-          <span class="competition-foot">3 rounds · 1 week per round</span>
+        <div class="competition-card" data-testid="toilet-bowl-bracket">
+          <span class="competition-number">6 teams</span><h3>Toilet Bowl</h3>
+          <p>The two highest Toilet Bowl seeds receive first-round byes. The other four teams play two opening games; those winners join the bye teams in the semifinals, while the opening-game losers meet for 5th/6th place. The final round decides the Toilet Bowl title and 3rd/4th place.</p>
+          <span class="competition-foot">3 rounds · 1 week each · all 6 places decided</span>
         </div>
       </div>
       <p class="rules-note">Points For is the regular-season standings tiebreaker.</p>
+      <p class="bracket-link-wrap"><a class="bracket-link" href="/honor-hall">Explore the season-by-season brackets in Honor Hall</a><span>See the championship path, Toilet Bowl, and consolation placement games.</span></p>
+      <p class="history-note">Historical format: 2022 used a six-team championship bracket and an eight-team Toilet Bowl. The current 8/6 split has been in place since 2023; Honor Hall preserves each season’s bracket.</p>
     </section>
 
     <section class="block" data-testid="rules-keeper">
@@ -279,6 +281,11 @@
   .competition-card h3, .transaction-card h3 { color: var(--text-primary); font-size: .88rem; margin: .12rem 0 .28rem; }
   .competition-card p, .transaction-card p { color: var(--text-secondary); font-size: .79rem; line-height: 1.42; margin: 0; }
   .competition-foot { display: block; color: var(--text-tertiary); font-size: .65rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-top: .5rem; }
+  .bracket-link-wrap { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .65rem; margin: .65rem 0 0; font-size: .76rem; }
+  .bracket-link { color: var(--accent); font-weight: 800; text-decoration: none; }
+  .bracket-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .bracket-link-wrap span, .history-note { color: var(--text-tertiary); }
+  .history-note { font-size: .73rem; line-height: 1.4; margin: .55rem 0 0; }
   .cycle-table-wrap { overflow-x: auto; }
   .cycle-table { min-width: 550px; font-size: .79rem; }
   .cycle-table th, .cycle-table td { padding: .48rem .6rem; }
