@@ -9,7 +9,13 @@
 <script>
   import { onMount } from 'svelte';
   import { getLeague, getSeasonsChain, pickActiveLeague, BASE_LEAGUE_ID } from '$lib/api';
-  import { BFA_SCORING_RULES, labelForScoringKey, groupForScoringKey, GROUP_ORDER, GROUP_LABELS } from '$lib/utils/scoringLabels';
+  import {
+    BFA_SCORING_RULES,
+    labelForScoringKey,
+    groupForScoringKey,
+    GROUP_ORDER,
+    GROUP_LABELS
+  } from '$lib/utils/scoringLabels';
   import { getSeasonFormat } from '$lib/compute/seasonFormat';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
@@ -22,8 +28,8 @@
   let seasonFormat = null;
 
   $: numberOfTeams = Number(league?.settings?.num_teams);
-  // Rules tied to season length and qualification counts are derived from the
-  // same season-format module used by standings and snapshot generation.
+  // The active season length comes from the shared season-format module;
+  // the remaining league policies below are explicitly maintained BFA rules.
   $: houseRules = [
     {
       title: 'League Format',
@@ -195,7 +201,7 @@
           {/each}
         </div>
         <p class="slot-note">
-          Starter and bench positions mirror the active Sleeper league settings. Each team also has two IR slots (Day-to-Day players are eligible) and two taxi slots; taxi assignments must be set before the season begins.
+          The current weekly lineup uses nine starters; the exact position mix and bench depth follow the active Sleeper league settings. Each team also has two IR slots (Day-to-Day players are eligible) and two taxi slots; taxi assignments must be set before the season begins.
         </p>
       </section>
     {/if}
