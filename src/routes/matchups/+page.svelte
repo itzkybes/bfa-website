@@ -34,6 +34,7 @@
   // newer fetch's result with an older fetch that finished later. Only ever
   // checked inside the async loader — never read in markup.
   let fetchInFlight = null;
+  let seasonChangeToken = 0;
   // Used to render a subtle inline "refreshing…" pill while a background
   // re-fetch is happening. Distinct from `loading`, which still blanks the
   // page on FIRST load only.
@@ -221,6 +222,8 @@
 
     // Hot path — cached snapshot exists.
     if (weekCache[key]) {
+      // A cached selection supersedes any older in-flight week request.
+      fetchInFlight = null;
       applySnapshot(weekCache[key]);
       loading = false;
       error = null;
@@ -255,8 +258,11 @@
       console.error('[Matchups] failed', e);
       error = e;
     } finally {
-      loading = false;
-      bgRefreshing = false;
+      // A stale request must not clear the loading state for a newer selection.
+      if (fetchInFlight === inflightKey) {
+        loading = false;
+        bgRefreshing = false;
+      }
     }
   }
 
@@ -333,8 +339,10 @@
     );
     if (!found) return;
 
+    const requestToken = ++seasonChangeToken;
     const nextLeagueId = String(found.league_id);
     const leagueMeta = await getLeague(nextLeagueId).catch(() => null);
+    if (requestToken !== seasonChangeToken) return;
     const nextFormat = getSeasonFormat(found.season, leagueMeta?.settings);
     if (!nextFormat) {
       error = new Error(
