@@ -85,7 +85,12 @@
     // championship playoff field; Toilet Bowl games remain for bracket display.
     const seasonFormat = getSeasonFormat(target.season);
     const playoffTeamCount = Number(standings.playoffTeams ?? seasonFormat?.playoffTeams);
-    const toiletBowlTeamCount = Number(standings.toiletBowlTeams ?? seasonFormat?.toiletBowlTeams);
+    const totalTeams = Object.keys(standings.rosterMap || {}).length;
+    const toiletBowlTeamCount = Number(
+      standings.toiletBowlTeams ??
+      seasonFormat?.toiletBowlTeams ??
+      Math.max(0, totalTeams - playoffTeamCount)
+    );
     if (!Number.isInteger(playoffTeamCount) || playoffTeamCount < 1 ||
         !Number.isInteger(toiletBowlTeamCount) || toiletBowlTeamCount < 0) {
       throw new Error(`The playoff format for ${target.season ?? 'this season'} is incomplete. Check the BFA season format configuration.`);
