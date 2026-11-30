@@ -41,8 +41,18 @@ export function addAdvancedOwnerStats(hubs, allSeasonResults, chain) {
     const recordLeaderPf = Math.max(-Infinity, ...rows.filter((row) => row.wins === recordLeaderWins).map((row) => row.pf));
     const collected = result.collectedMatchups || {};
     const format = getSeasonFormat(season);
-    const playoffStart = Number(result.playoffStart) || format?.playoffStart || 19;
-    const playoffEnd = Number(result.playoffEnd) || format?.playoffEnd || playoffStart + 2;
+    const resultPlayoffStart = Number(result.playoffStart);
+    const resultPlayoffEnd = Number(result.playoffEnd);
+    const playoffStart = Number.isInteger(resultPlayoffStart) && resultPlayoffStart > 1
+      ? resultPlayoffStart
+      : format?.playoffStart;
+    const playoffEnd = Number.isInteger(resultPlayoffEnd) && resultPlayoffEnd >= playoffStart
+      ? resultPlayoffEnd
+      : format?.playoffEnd;
+    if (!Number.isInteger(playoffStart) || !Number.isInteger(playoffEnd)) {
+      console.warn('[OwnerHub] skipping advanced week stats; season format unavailable', season);
+      continue;
+    }
     const weeklyByOwner = {};
 
     for (const [weekText, entries] of Object.entries(collected)) {
