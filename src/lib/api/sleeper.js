@@ -8,6 +8,7 @@
 // for a static deploy as it does for a dev box.
 
 import { fetchWithCache } from './cache.js';
+import { getSeasonFormat } from '../compute/seasonFormat.js';
 
 const BASE = 'https://api.sleeper.app/v1';
 const SLEEPER_CDN = 'https://sleepercdn.com';
@@ -388,27 +389,39 @@ export function pickActiveLeague(chain) {
  *
  * Returns `{ week, avgPoints }` or `null` if nothing matches.
  */
-export async function getCurrentWeekForLeague(leagueId, { maxWeek = 25, minAvg = 20 } = {}) {
-  // Prefer Sleeper's own `last_scored_leg` (it's the championship week for
-  // completed leagues, and the most-recent completed week for in-season ones).
+export async function getCurrentWeekForLeague(leagueId, { maxWeek = null, minAvg = 20 } = {}) {
+  let meta = null;
   try {
-    const meta = await getLeague(leagueId);
-    const last = meta?.settings?.last_scored_leg;
-    const lastNum = Number(last);
-    if (last != null && !isNaN(lastNum) && lastNum > 0) {
-      const m = await getMatchupsForWeek(leagueId, lastNum).catch(() => null);
-      if (Array.isArray(m) && m.length > 0) {
-        let total = 0;
-        for (const e of m) total += Number(e?.points ?? 0) || 0;
-        const avg = total / m.length;
-        if (avg >= minAvg) return { week: lastNum, avgPoints: avg };
-      }
-    }
+    meta = await getLeague(leagueId);
   } catch (e) {
-    /* fall through to scan */
+    /* Fall back to an explicit maxWeek or a one-week probe. */
   }
 
-  for (let wk = maxWeek; wk >= 1; wk--) {
+  const seasonFormat = getSeasonFormat(meta?.season, meta?.settings);
+  const configuredStart = Number(meta?.settings?.playoff_week_start);
+  const lastScored = Number(meta?.settings?.last_scored_leg);
+  const currentLeg = Number(meta?.settings?.leg);
+  const requestedMax = Number(maxWeek);
+  const maxWeekToScan = Number.isInteger(requestedMax) && requestedMax > 0
+    ? requestedMax
+    : seasonFormat?.playoffEnd ??
+      (Number.isInteger(configuredStart) && configuredStart > 1
+        ? configuredStart + 2
+        : (lastScored > 0 ? lastScored : currentLeg > 0 ? currentLeg : 1));
+
+  // Prefer Sleeper's own last_scored_leg when its matchup payload is available.
+  const lastNum = Number(meta?.settings?.last_scored_leg);
+  if (lastNum > 0 && lastNum <= maxWeekToScan) {
+    const m = await getMatchupsForWeek(leagueId, lastNum).catch(() => null);
+    if (Array.isArray(m) && m.length > 0) {
+      let total = 0;
+      for (const e of m) total += Number(e?.points ?? 0) || 0;
+      const avg = total / m.length;
+      if (avg >= minAvg) return { week: lastNum, avgPoints: avg };
+    }
+  }
+
+  for (let wk = maxWeekToScan; wk >= 1; wk--) {
     const m = await getMatchupsForWeek(leagueId, wk).catch(() => null);
     if (!Array.isArray(m) || m.length === 0) continue;
     let total = 0,
@@ -425,6 +438,30 @@ export async function getCurrentWeekForLeague(leagueId, { maxWeek = 25, minAvg =
 }
 
 // ─── Transactions / Trades ──────────────────────────────────────────────
+
+/** Resolve the season's actual final fantasy week instead of assuming 25. */
+async function resolveTransactionWeekEnd(leagueId, requestedWeekTo = null) {
+  const requested = Number(requestedWeekTo);
+  if (Number.isInteger(requested) && requested > 0) return requested;
+
+  try {
+    const league = await getLeague(leagueId);
+    const format = getSeasonFormat(league?.season, league?.settings);
+    if (Number.isInteger(format?.playoffEnd) && format.playoffEnd > 0) return format.playoffEnd;
+
+    const playoffStart = Number(league?.settings?.playoff_week_start);
+    if (Number.isInteger(playoffStart) && playoffStart > 1) return playoffStart + 2;
+
+    const lastScored = Number(league?.settings?.last_scored_leg);
+    const currentLeg = Number(league?.settings?.leg);
+    if (lastScored > 0) return lastScored;
+    if (currentLeg > 0) return currentLeg;
+  } catch (e) {
+    console.warn('[Transactions] unable to resolve season week range', e);
+  }
+
+  return 1;
+}
 
 /**
  * Fetch transactions (trades + waivers + free agent moves) for one round
@@ -450,12 +487,15 @@ export async function getTransactionsForWeek(leagueId, week, ttl = CACHE_60_SEC)
  */
 export async function getRecentTransactions(
   leagueId,
-  { weekFrom = 1, weekTo = 25, limit = 18, onProgress } = {}
+  { weekFrom = 1, weekTo = null, limit = 18, onProgress } = {}
 ) {
   // Scan newest weeks first so the newest activity can be rendered before
-  // older weeks have finished loading.
+  // older weeks have finished loading. The upper bound follows the selected
+  // league's own season format unless a caller explicitly supplies one.
+  const resolvedWeekTo = await resolveTransactionWeekEnd(leagueId, weekTo);
+  const firstWeek = Math.max(1, Number.isInteger(Number(weekFrom)) ? Number(weekFrom) : 1);
   const weeks = [];
-  for (let week = weekTo; week >= weekFrom; week--) weeks.push(week);
+  for (let week = resolvedWeekTo; week >= firstWeek; week--) weeks.push(week);
 
   const byType = new Map();
   const batchSize = 4;
@@ -492,7 +532,7 @@ export async function getRecentTransactions(
     }
 
     // Allow the home page to show discovered transactions as each small
-    // batch completes instead of waiting for all 25 week endpoints.
+    // batch completes instead of waiting for every week endpoint.
     if (typeof onProgress === 'function') {
       try { onProgress(buildRecent()); }
       catch (error) { console.warn('[Transactions] progress callback failed:', error); }
@@ -503,9 +543,11 @@ export async function getRecentTransactions(
 }
 
 /** Backwards-compatible trade-only helper for existing callers. */
-export async function getRecentTrades(leagueId, { weekFrom = 1, weekTo = 25, limit = 20 } = {}) {
+export async function getRecentTrades(leagueId, { weekFrom = 1, weekTo = null, limit = 20 } = {}) {
+  const resolvedWeekTo = await resolveTransactionWeekEnd(leagueId, weekTo);
+  const firstWeek = Math.max(1, Number.isInteger(Number(weekFrom)) ? Number(weekFrom) : 1);
   const weeks = [];
-  for (let week = weekFrom; week <= weekTo; week++) weeks.push(week);
+  for (let week = firstWeek; week <= resolvedWeekTo; week++) weeks.push(week);
   const lists = await Promise.all(weeks.map((week) => getTransactionsForWeek(leagueId, week)));
   const trades = [];
   for (let i = 0; i < lists.length; i++) {
