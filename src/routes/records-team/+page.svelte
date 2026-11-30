@@ -254,7 +254,7 @@
   onMount(loadAll);
 </script>
 
-<div class="page wrap">
+<div class="page wrap page-records-team">
   <header class="page-head rise">
     <div class="eyebrow">All-Time · Team Records</div>
     <h1 class="page-title">Team Records</h1>
