@@ -1,7 +1,7 @@
 <!-- src/routes/rosters/+page.svelte — Owner Hub (single-team picker view) -->
 <script>
   import { onMount } from 'svelte';
-  import { getSeasonsChain, getRosterMapWithOwners, getPlayersNba, getMatchupsForWeek, playerHeadshot, BASE_LEAGUE_ID, pickActiveLeague } from '$lib/api';
+  import { getLeague, getSeasonsChain, getRosterMapWithOwners, getPlayersNba, getMatchupsForWeek, playerHeadshot, BASE_LEAGUE_ID, pickActiveLeague } from '$lib/api';
   import { computeStandingsForLeague } from '$lib/compute';
   import { buildOwnerHubs } from '$lib/compute/ownerHubs';
   import { getSeasonFormat } from '$lib/compute/seasonFormat';
@@ -23,7 +23,7 @@
   // Currently selected roster, derived reactively from the picker.
   $: selectedRoster = rosters.find((r) => r.rosterId === selectedRosterId) || null;
 
-  const STARTER_SLOTS = ['PG', 'SG', 'G', 'SF', 'PF', 'F', 'C', 'UTIL', 'UTIL'];
+  let starterSlots = [];
 
   function formatPoints(value) {
     const points = Number(value);
@@ -193,11 +193,28 @@
       season = current.season;
       leagueName = current.name;
 
-      const [rosterMap, playersMap, allSeasonResults] = await Promise.all([
+      const [leagueMeta, rosterMap, playersMap, allSeasonResults] = await Promise.all([
+        getLeague(current.league_id).catch(() => null),
         getRosterMapWithOwners(current.league_id),
         getPlayersNba(),
         Promise.all(seasons.map((s) => computeStandingsForLeague(s.league_id).catch(() => null)))
       ]);
+
+      // Read the starter slots from this season's live league configuration.
+      // Future roster changes (new UTIL/position slots or league-size changes)
+      // should not require editing a fixed lineup array in the UI.
+      const configuredStarterSlots = Array.isArray(leagueMeta?.roster_positions)
+        ? leagueMeta.roster_positions.filter((slot) =>
+            !['BN', 'IR', 'TAXI'].includes(String(slot).toUpperCase())
+          )
+        : [];
+      const fallbackStarterCount = Math.max(
+        0,
+        ...Object.values(rosterMap || {}).map((meta) => getStarters(meta?.roster_raw).length)
+      );
+      starterSlots = configuredStarterSlots.length
+        ? configuredStarterSlots
+        : Array.from({ length: fallbackStarterCount }, () => 'UTIL');
 
       const ownerHubs = buildOwnerHubs(allSeasonResults, seasons, playersMap);
       const currentStandings = allSeasonResults.find((result) => String(result?.leagueId) === String(current.league_id));
@@ -208,7 +225,7 @@
         const meta = rosterMap[rid];
         const raw = meta.roster_raw || {};
         const startersRaw = getStarters(raw);
-        const _starters = STARTER_SLOTS.map((slot, idx) => {
+        const _starters = starterSlots.map((slot, idx) => {
           const pid = startersRaw[idx] || null;
           return pid ? { slot, pid, player: getPlayerInfo(pid, playersMap) } : { slot, pid: null, player: null };
         });
