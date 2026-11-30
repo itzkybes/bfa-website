@@ -9,6 +9,7 @@
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
   import { formatNumber, avatarOrPlaceholder, playerDisplayName } from '$lib/utils/format';
+  import { getSeasonFormat } from '$lib/compute/seasonFormat';
 
   let loading = true;
   let error = null;
@@ -19,7 +20,7 @@
   let playoffsMvp = null;
   let regularMvp = null;
   let playersMap = {};
-  let bracketData = { season: null, winners: [], losers: [], rosterMap: {}, regularSeasonSeeds: {}, finalPlacements: {}, playoffStart: 0, playoffTeams: 0, toiletBowlTeams: 6, scoresByWeek: {} };
+  let bracketData = { season: null, winners: [], losers: [], rosterMap: {}, regularSeasonSeeds: {}, finalPlacements: {}, playoffStart: 0, playoffTeams: 0, toiletBowlTeams: 0, scoresByWeek: {} };
   let bracketTrackRefs = {};
   let bracketPlacementTrackRefs = {};
   let bracketMatchRefs = {};
@@ -82,7 +83,13 @@
 
     // The shared playoffMatchups feed includes only teams seeded into the
     // championship playoff field; Toilet Bowl games remain for bracket display.
-    const playoffTeamCount = Number(standings.playoffTeams) || 8;
+    const seasonFormat = getSeasonFormat(target.season);
+    const playoffTeamCount = Number(standings.playoffTeams ?? seasonFormat?.playoffTeams);
+    const toiletBowlTeamCount = Number(standings.toiletBowlTeams ?? seasonFormat?.toiletBowlTeams);
+    if (!Number.isInteger(playoffTeamCount) || playoffTeamCount < 1 ||
+        !Number.isInteger(toiletBowlTeamCount) || toiletBowlTeamCount < 0) {
+      throw new Error(`The playoff format for ${target.season ?? 'this season'} is incomplete. Check the BFA season format configuration.`);
+    }
 
     // Regular Season MVP = top scorer across regular-season weeks only
     // (does NOT include playoff points).
@@ -135,7 +142,7 @@
       finalPlacements,
       playoffStart,
       playoffTeams: playoffTeamCount,
-      toiletBowlTeams: Number(standings.toiletBowlTeams) || 6,
+      toiletBowlTeams: toiletBowlTeamCount,
       scoresByWeek
     };
     const result = {
@@ -174,8 +181,8 @@
       bracketData.season,
       bracket.type,
       bracketData[bracket.key],
-      bracketData.playoffTeams || 8,
-      bracketData.toiletBowlTeams || 6
+      bracketData.playoffTeams,
+      bracketData.toiletBowlTeams
     );
   }
 
