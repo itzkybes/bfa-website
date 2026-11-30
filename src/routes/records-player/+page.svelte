@@ -325,7 +325,7 @@
   onMount(loadAll);
 </script>
 
-<div class="page wrap">
+<div class="page wrap page-records-player">
   <header class="page-head rise">
     <div class="head-row">
       <div>
@@ -351,7 +351,7 @@
       {#if seasonMvpRows.length}
         <div class="table-wrap">
           <table class="bfa-table season-mvp-table">
-            <thead><tr><th>Season</th><th>Regular Season MVP</th><th>Playoffs MVP</th><th>Finals MVP</th></tr></thead>
+            <thead><tr><th>Season</th><th title="Regular Season Most Valuable Player">Regular MVP</th><th>Playoffs MVP</th><th>Finals MVP</th></tr></thead>
             <tbody>
               {#each seasonMvpRows as row (row.leagueId)}
                 <tr>
@@ -391,7 +391,7 @@
                 <th class="col-num">Regular MVP</th>
                 <th class="col-num">Playoffs MVP</th>
                 <th class="col-num">Finals MVP</th>
-                <th>Most Recent Team</th>
+                <th title="Most recently represented franchise">Latest Team</th>
               </tr>
             </thead>
             <tbody>
@@ -437,7 +437,7 @@
             <thead>
               <tr>
                 <th>Team</th>
-                <th>Best · Regular Season</th>
+                <th title="Best Regular Season single-season scoring total">Best · Regular</th>
                 <th class="col-num" title="Regular-season points scored that year">Reg. Season PTS</th>
                 <th>Best · Playoffs</th>
                 <th class="col-num" title="Playoff points scored that year">Playoff PTS</th>
@@ -495,7 +495,7 @@
       {#if allTimeScoringByTeam.length}
         <div class="table-wrap">
           <table class="bfa-table">
-            <thead><tr><th>Team</th><th>Regular Season Leader</th><th class="col-num">Regular Season PTS</th><th>Playoffs Leader</th><th class="col-num">Playoffs PTS</th></tr></thead>
+            <thead><tr><th>Team</th><th title="Regular Season scoring leader">Reg. Leader</th><th class="col-num">Regular Season PTS</th><th>Playoffs Leader</th><th class="col-num">Playoffs PTS</th></tr></thead>
             <tbody>
               {#each allTimeScoringByTeam as row (row.key)}
                 <tr>
