@@ -208,7 +208,7 @@
         <label for="season-select" class="visually-hidden">Season</label>
         <select id="season-select" on:change={onSeasonChange} bind:value={selectedSeasonId} data-testid="standings-season-select">
           {#each seasons as s}
-            <option value={s.season}>{s.season}</option>
+            <option value={s.season ?? s.league_id}>{s.season ?? s.name ?? s.league_id}</option>
           {/each}
         </select>
       </div>
