@@ -116,8 +116,20 @@ export function buildOwnerHubs(allSeasonResults, chain, playersMap = {}) {
       const collected = r.collectedMatchups || {};
       const playoffMatchups = r.playoffMatchups || {};
       const seasonFormat = getSeasonFormat(seasonLabel);
-      const playoffStart = Number(r.playoffStart) || seasonFormat?.playoffStart || 19;
-      const playoffEnd = Number(r.playoffEnd) || seasonFormat?.playoffEnd || (playoffStart + 2);
+      const resultPlayoffStart = Number(r.playoffStart);
+      const resultPlayoffEnd = Number(r.playoffEnd);
+      const playoffStart = Number.isInteger(resultPlayoffStart) && resultPlayoffStart > 1
+        ? resultPlayoffStart
+        : seasonFormat?.playoffStart;
+      const playoffEnd = Number.isInteger(resultPlayoffEnd) && resultPlayoffEnd >= playoffStart
+        ? resultPlayoffEnd
+        : seasonFormat?.playoffEnd;
+      // If format metadata is unavailable, skip season-specific week records
+      // rather than assigning a made-up playoff boundary.
+      if (!Number.isInteger(playoffStart) || !Number.isInteger(playoffEnd)) {
+        console.warn('[OwnerHub] skipping week records; season format unavailable', seasonLabel);
+        continue;
+      }
       for (const wkStr of Object.keys(collected)) {
         const wk = Number(wkStr);
         if (!isFinite(wk) || wk < 1) continue;
