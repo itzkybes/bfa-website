@@ -9,7 +9,7 @@ export function getCompletedWeekForLeague(leagueMeta, seasonEndWeek = null) {
   const endWeek = Number(seasonEndWeek);
   const configuredEnd = Number.isInteger(endWeek) && endWeek > 0
     ? endWeek
-    : getSeasonFormat(leagueMeta?.season, leagueMeta?.settings)?.playoffEnd;
+    : getSeasonFormat(leagueMeta?.season, leagueMeta?.settings, leagueMeta)?.playoffEnd;
   const sleeperStart = Number(leagueMeta?.settings?.playoff_week_start);
   const sleeperLastScored = Number(leagueMeta?.settings?.last_scored_leg);
   const sleeperCurrentLeg = Number(leagueMeta?.settings?.leg);
