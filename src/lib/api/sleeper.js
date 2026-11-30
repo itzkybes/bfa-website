@@ -382,10 +382,9 @@ export function pickActiveLeague(chain) {
 /**
  * Find the most recent fantasy week with non-trivial scoring for a given
  * league. We first read `settings.last_scored_leg` from league metadata
- * (Sleeper's own canonical answer to "which week was last scored"), and
- * fall back to walking weeks 25 → 1 finding the first week whose average
- * points across all entries exceeds `minAvg` (a heuristic to skip empty
- * future weeks and consolation-bracket dust).
+ * (Sleeper's own canonical answer to "which week was last scored"), then
+ * fall back to scanning backward from the configured season end (or the
+ * live league leg when no BFA season format is available).
  *
  * Returns `{ week, avgPoints }` or `null` if nothing matches.
  */
