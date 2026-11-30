@@ -3,9 +3,26 @@
 // season Sleeper's settings.leg is the current scoring week, so only the
 // preceding leg is complete. A finished season exposes only its configured
 // season weeks; pre-draft, drafting, and unknown seasons expose no stats.
-export function getCompletedWeekForLeague(leagueMeta, seasonEndWeek = 25) {
+import { getSeasonFormat } from './seasonFormat.js';
+
+export function getCompletedWeekForLeague(leagueMeta, seasonEndWeek = null) {
   const endWeek = Number(seasonEndWeek);
-  const maxWeek = Number.isInteger(endWeek) && endWeek > 0 ? endWeek : 25;
+  const configuredEnd = Number.isInteger(endWeek) && endWeek > 0
+    ? endWeek
+    : getSeasonFormat(leagueMeta?.season, leagueMeta?.settings)?.playoffEnd;
+  const sleeperStart = Number(leagueMeta?.settings?.playoff_week_start);
+  const sleeperLastScored = Number(leagueMeta?.settings?.last_scored_leg);
+  const sleeperCurrentLeg = Number(leagueMeta?.settings?.leg);
+  const inferredEnd = Number.isInteger(sleeperStart) && sleeperStart > 1
+    ? sleeperStart + 2
+    : sleeperLastScored > 0
+      ? sleeperLastScored
+      : sleeperCurrentLeg > 0
+        ? sleeperCurrentLeg
+        : 0;
+  const maxWeek = Number.isInteger(configuredEnd) && configuredEnd > 0
+    ? configuredEnd
+    : inferredEnd;
 
   if (!leagueMeta) return 0;
   if (leagueMeta.status === 'complete') return maxWeek;
