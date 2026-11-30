@@ -46,11 +46,11 @@ test('default cutoff derives the final week from the BFA season format', () => {
 
 test('unknown season formats use valid Sleeper playoff settings or fail closed', () => {
   assert.equal(
-    getCompletedWeekForLeague({ status: 'complete', season: '2038', settings: { playoff_week_start: 17 } }),
+    getCompletedWeekForLeague({ status: 'complete', season: '2021', settings: { playoff_week_start: 17 } }),
     19
   );
   assert.equal(
-    getCompletedWeekForLeague({ status: 'complete', season: '2038', settings: {} }),
+    getCompletedWeekForLeague({ status: 'complete', season: '2021', settings: {} }),
     0
   );
 });
