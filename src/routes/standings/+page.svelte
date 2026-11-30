@@ -285,10 +285,10 @@
                 <th class="col-num" title="Regular-season losses">Losses</th>
                 <th class="col-num" title="Regular-season win percentage; ties count as half a win">Win %</th>
                 <th class="col-num" title="Longest consecutive wins this season">Best Streak</th>
-                <th class="col-num" title="Number of regular-season weeks this team tied for the lowest points total in the league">League Weekly Lows</th>
+                <th class="col-num" title="Number of regular-season weeks this team tied for the lowest points total in the league">Weekly Lows</th>
                 <th class="col-num" title="Longest consecutive losses this season">Worst Streak</th>
-                <th class="col-num" title="Total points scored by this team">Points For</th>
-                <th class="col-num" title="Total points scored against this team">Points Against</th>
+                <th class="col-num" title="Total points scored by this team">PF</th>
+                <th class="col-num" title="Total points scored against this team">PA</th>
               </tr>
             </thead>
             <tbody>
@@ -353,8 +353,8 @@
                 <th>Team</th>
                 <th class="col-num" title="Playoff wins">Wins</th>
                 <th class="col-num" title="Playoff losses">Losses</th>
-                <th class="col-num" title="Points scored across all playoff games">Points For</th>
-                <th class="col-num" title="Points allowed across all playoff games">Points Against</th>
+                <th class="col-num" title="Points scored across all playoff games">PF</th>
+                <th class="col-num" title="Points allowed across all playoff games">PA</th>
               </tr>
             </thead>
             <tbody>
