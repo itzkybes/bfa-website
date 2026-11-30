@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import Header from '$lib/components/Header.svelte';
+  import PageFlavor from '$lib/components/PageFlavor.svelte';
   import { webVitals } from '$lib/utils/vitals';
   import { browser } from '$app/environment';
   import { page } from '$app/stores';
@@ -62,6 +63,7 @@
 <Header />
 
 <main id="content">
+  <PageFlavor />
   <slot />
 </main>
 
