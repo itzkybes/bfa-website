@@ -4,6 +4,7 @@
   import { getSeasonsChain, getRosterMapWithOwners, getPlayersNba, getMatchupsForWeek, playerHeadshot, BASE_LEAGUE_ID, pickActiveLeague } from '$lib/api';
   import { computeStandingsForLeague } from '$lib/compute';
   import { buildOwnerHubs } from '$lib/compute/ownerHubs';
+  import { getSeasonFormat } from '$lib/compute/seasonFormat';
   import { expandPositions } from '$lib/utils/positions';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
@@ -69,11 +70,27 @@
   }
 
   async function buildCurrentSeasonSchedule(leagueId, standings, rosterMap) {
-    const playoffStart = Number(standings?.playoffStart || 19);
-    const completedThrough = Number(standings?.completedThroughWeek ?? 0);
-    const lastWeek = Number(standings?.playoffEnd || playoffStart + 2 || 21);
+    const schedule = Object.fromEntries(Object.keys(rosterMap || {}).map((rid) => [String(rid), []]));
+    const seasonFormat = getSeasonFormat(standings?.season ?? season);
+    const playoffStartValue = Number(standings?.playoffStart);
+    const playoffEndValue = Number(standings?.playoffEnd);
+    const playoffStart = Number.isInteger(playoffStartValue) && playoffStartValue > 1
+      ? playoffStartValue
+      : seasonFormat?.playoffStart;
+    const lastWeek = Number.isInteger(playoffEndValue) && playoffEndValue >= playoffStart
+      ? playoffEndValue
+      : seasonFormat?.playoffEnd;
+    // Do not assume a season's length when its format metadata is unavailable.
+    if (!Number.isInteger(playoffStart) || !Number.isInteger(lastWeek) || lastWeek < playoffStart) {
+      return schedule;
+    }
+
+    const completedValue = Number(standings?.completedThroughWeek ?? 0);
+    const completedThrough = Number.isFinite(completedValue)
+      ? Math.min(lastWeek, Math.max(0, completedValue))
+      : 0;
     const completedMatchups = standings?.collectedMatchups || {};
-    const weeks = Array.from({ length: Math.max(0, lastWeek) }, (_, i) => i + 1);
+    const weeks = Array.from({ length: lastWeek }, (_, i) => i + 1);
     const fetched = [];
     for (let offset = 0; offset < weeks.length; offset += 4) {
       const batch = weeks.slice(offset, offset + 4);
@@ -95,7 +112,6 @@
       Object.keys(rosterMap).length > 0 &&
       Object.keys(rosterMap).every((rid) => finalWeekScores.has(String(rid)));
 
-    const schedule = Object.fromEntries(Object.keys(rosterMap).map((rid) => [String(rid), []]));
     for (let index = 0; index < weeks.length; index++) {
       const week = weeks[index];
       const liveEntries = Array.isArray(fetched[index]) ? fetched[index] : [];
