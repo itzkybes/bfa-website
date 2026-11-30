@@ -1727,3 +1727,17 @@ main#content :is(button, a, .btn):focus-visible {
     border-color: rgba(116, 151, 205, .12);
   }
 }
+
+/* Clear, non-blocking notice for incomplete archive data. */
+main#content .data-warning {
+  margin: 0 0 1rem;
+  padding: .8rem 1rem;
+  border: 1px solid rgba(207, 118, 47, .32);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: rgba(207, 118, 47, .075);
+  color: #e0c5a9;
+  font-size: .86rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
