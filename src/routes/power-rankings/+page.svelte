@@ -286,18 +286,14 @@
     <SkeletonLoader variant="row" count={10} />
   {:else if error}
     <ErrorBoundary {error} onRetry={loadAll} context="trends" />
-  {:else if rankings.length === 0}
-    {#if historicalSeasonIssues.length}
-      <div class="data-warning" role="status">
-        Historical league scoring is missing {historicalSeasonIssues.length} season(s): {historicalSeasonIssues.join(', ')}.
-      </div>
-    {/if}
-    <div class="empty-card" data-testid="rankings-empty">Not enough completed weeks to show trends yet. Check back after a few games.</div>
   {:else}
     {#if historicalSeasonIssues.length}
       <div class="data-warning" role="status">
         Historical league scoring is missing {historicalSeasonIssues.length} season(s): {historicalSeasonIssues.join(', ')}. The history chart includes only available seasons.
       </div>
+    {/if}
+    {#if rankings.length === 0}
+      <div class="empty-card" data-testid="rankings-empty">Not enough completed weeks to show current rankings yet. Historical scoring and the remaining trend panels are still shown below.</div>
     {/if}
     <div class="section-heading">
       <div><div class="eyebrow">Scoring trends</div><h2>Weekly Scoring Pulse</h2></div>
