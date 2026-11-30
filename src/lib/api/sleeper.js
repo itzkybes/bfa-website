@@ -461,7 +461,7 @@ async function resolveTransactionWeekEnd(leagueId, requestedWeekTo = null) {
 
   try {
     const league = await getLeague(leagueId);
-    const format = getSeasonFormat(league?.season, league?.settings);
+    const format = getSeasonFormat(league?.season, league?.settings, league);
     if (Number.isInteger(format?.playoffEnd) && format.playoffEnd > 0) return format.playoffEnd;
 
     const playoffStart = Number(league?.settings?.playoff_week_start);
