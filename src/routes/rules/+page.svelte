@@ -24,7 +24,7 @@
 
   $: numberOfTeams = Number(league?.settings?.num_teams);
   $: nonPlayoffTeamCount = seasonFormat
-    ? (Number.isInteger(numberOfTeams)
+    ? (Number.isInteger(numberOfTeams) && numberOfTeams > 0
         ? Math.max(0, numberOfTeams - seasonFormat.playoffTeams)
         : seasonFormat.toiletBowlTeams)
     : null;
