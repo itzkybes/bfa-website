@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getRecentTransactions } from './sleeper.js';
+import { getRecentTransactions, getSeasonsChain } from './sleeper.js';
 
 test('recent transactions emit progressive results while scanning newest weeks first', async () => {
   const originalFetch = globalThis.fetch;
@@ -114,6 +114,63 @@ test('recent transactions derive the scan limit from the selected season format'
     const result = await getRecentTransactions('format-test-league', { limit: 5 });
     assert.deepEqual(requestedWeeks, Array.from({ length: 21 }, (_, index) => 21 - index));
     assert.deepEqual(result, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('newly activated Sleeper seasons appear automatically through the previous-league ID chain', async () => {
+  const originalFetch = globalThis.fetch;
+  const baseLeagueId = 'bfa-chain-activation-test-anchor';
+  const nextLeagueId = 'bfa-chain-activation-test-2026';
+
+  globalThis.fetch = async (url) => {
+    const value = String(url);
+    let payload = [];
+
+    if (value.endsWith(`/league/${baseLeagueId}`)) {
+      payload = {
+        league_id: baseLeagueId,
+        season: '2025',
+        name: 'BFA 2025',
+        status: 'complete',
+        previous_league_id: null
+      };
+    } else if (value.endsWith(`/league/${baseLeagueId}/users`)) {
+      payload = [{ user_id: 'bfa-chain-anchor-user' }];
+    } else if (value.endsWith('/league/' + nextLeagueId)) {
+      payload = {
+        league_id: nextLeagueId,
+        season: '2026',
+        name: 'BFA 2026',
+        status: 'pre_draft',
+        previous_league_id: baseLeagueId
+      };
+    } else if (value.endsWith('/league/' + nextLeagueId + '/users')) {
+      payload = [{ user_id: 'bfa-chain-future-user' }];
+    } else if (value.includes('/user/bfa-chain-anchor-user/leagues/nba/2026')) {
+      payload = [{
+        league_id: nextLeagueId,
+        season: '2026',
+        name: 'BFA 2026',
+        status: 'pre_draft',
+        previous_league_id: baseLeagueId
+      }];
+    }
+
+    return { ok: true, json: async () => payload };
+  };
+
+  try {
+    const { seasons } = await getSeasonsChain(baseLeagueId);
+    assert.deepEqual(
+      seasons.map((season) => [season.season, season.league_id, season.status]),
+      [
+        ['2025', baseLeagueId, 'complete'],
+        ['2026', nextLeagueId, 'pre_draft']
+      ]
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }
