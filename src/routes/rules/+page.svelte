@@ -116,22 +116,6 @@
   {:else if error}
     <ErrorBoundary {error} onRetry={loadData} context="rules" />
   {:else}
-    <section class="overview" aria-labelledby="overview-title">
-      <div class="section-heading">
-        <div>
-          <span class="section-kicker">Start here</span>
-          <h2 id="overview-title" class="block-title">League at a glance</h2>
-        </div>
-        <span class="meta-line">{league?.settings?.num_teams ?? 14} teams · {league?.name ?? 'Badger Fantasy Association'}</span>
-      </div>
-      <div class="overview-grid">
-        <div class="overview-item"><span class="overview-value">Head-to-head</span><span class="overview-label">Weekly matchups</span></div>
-        <div class="overview-item"><span class="overview-value">9</span><span class="overview-label">Starting lineup slots</span></div>
-        <div class="overview-item"><span class="overview-value">8</span><span class="overview-label">Championship teams</span></div>
-        <div class="overview-item"><span class="overview-value">6</span><span class="overview-label">Toilet Bowl teams</span></div>
-      </div>
-    </section>
-
     <section class="block" data-testid="rules-roster">
       <div class="section-heading">
         <div><span class="section-kicker">01 · Team setup</span><h2 class="block-title">Roster Configuration</h2></div>
@@ -242,15 +226,10 @@
   .page-head { margin-bottom: 1.2rem; }
   .page-title { font-family: var(--font-display); font-size: clamp(2.2rem,4.5vw,3.4rem); letter-spacing: .02em; text-transform: uppercase; color: var(--text-primary); margin: .25rem 0 .5rem; }
   .page-sub { color: var(--text-secondary); font-size: .94rem; max-width: 70ch; line-height: 1.5; margin: 0; }
-  .overview { margin-bottom: .9rem; }
   .section-heading { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .7rem; }
   .section-kicker { display: block; color: var(--accent); font-size: .64rem; font-weight: 800; letter-spacing: .13em; line-height: 1.35; text-transform: uppercase; margin-bottom: .2rem; }
   .block-title { font-family: var(--font-display); font-size: 1.2rem; letter-spacing: .04em; text-transform: uppercase; color: var(--text-primary); margin: 0; }
   .meta-line { color: var(--text-tertiary); font-size: .67rem; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
-  .overview-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .6rem; }
-  .overview-item { display: flex; flex-direction: column; gap: .2rem; background: var(--surface-1); border: 1px solid var(--border-subtle); border-radius: var(--r-sm); padding: .7rem .85rem; min-width: 0; }
-  .overview-value { color: var(--text-primary); font-family: var(--font-display); font-size: 1.2rem; line-height: 1.1; text-transform: uppercase; }
-  .overview-label { color: var(--text-secondary); font-size: .74rem; }
   .block { background: var(--surface-1); border: 1px solid var(--border-subtle); border-radius: var(--r-sm); margin-bottom: .8rem; padding: 1rem 1.1rem; }
   .section-intro, .rules-note { color: var(--text-secondary); font-size: .85rem; line-height: 1.48; margin: 0 0 .75rem; }
   .rules-note { margin: .75rem 0 0; }
@@ -295,13 +274,11 @@
   .timer-number { font-size: 1.6rem; }
   .footer-note { color: var(--text-tertiary); font-size: .8rem; margin: .85rem 0 0; padding-top: .7rem; border-top: 1px dashed var(--border-subtle); }
   @media (max-width: 760px) {
-    .overview-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    .scoring-grid { grid-template-columns: 1fr; }
+      .scoring-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 560px) {
     .block { padding: .88rem; }
     .roster-policies, .competition-grid, .transactions-grid { grid-template-columns: 1fr; }
-    .overview-value { font-size: 1.08rem; }
-    .meta-line { font-size: .61rem; }
+      .meta-line { font-size: .61rem; }
   }
 </style>
