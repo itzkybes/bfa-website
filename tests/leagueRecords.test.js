@@ -114,3 +114,27 @@ test('incomplete brackets do not fabricate champions and unmatched or unscored e
   assert.deepEqual(records.champions, []);
   assert.deepEqual(records.highestRegularWeek, []);
 });
+
+
+test('unknown seasons never receive a guessed playoff boundary', () => {
+  const records = buildLeagueRecordBook([{
+    season: '2019',
+    seasonStatus: 'complete',
+    rosterMap,
+    regularStandings: [
+      { rosterId: '1', team_name: 'Badgers', wins: 10, losses: 5, pf: 1400 },
+    ],
+    collectedMatchups: {
+      18: [
+        { roster_id: '1', matchup_id: 1, __final_score: 160 },
+        { roster_id: '2', matchup_id: 1, __final_score: 150 },
+      ],
+    },
+  }]);
+
+  // League-level standings records remain useful, but week-phase records
+  // must not be classified against an assumed Week 19 boundary.
+  assert.equal(records.mostRegularSeasonWins[0].wins, 10);
+  assert.deepEqual(records.highestRegularWeek, []);
+  assert.deepEqual(records.highestPlayoffWeek, []);
+});
