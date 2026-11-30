@@ -35,7 +35,7 @@ test('invalid active-season leg conservatively exposes no weeks', () => {
 
 test('default cutoff derives the final week from the BFA season format', () => {
   assert.equal(
-    getCompletedWeekForLeague({ status: 'complete', season: '2026', settings: { leg: 22 } }),
+    getCompletedWeekForLeague({ status: 'complete', season: '2026', settings: { leg: 22, playoff_week_start: 19, playoff_teams: 8, num_teams: 14 } }),
     21
   );
   assert.equal(
