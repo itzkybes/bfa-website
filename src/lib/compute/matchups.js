@@ -40,7 +40,7 @@ export async function computeMatchupsForLeagueWeek(leagueId, week, rosterMap = n
 
   const leagueMeta = await getLeague(leagueId, 0).catch(() => null);
   const leagueSeason = leagueMeta?.season ? String(leagueMeta.season) : null;
-  const seasonFormat = getSeasonFormat(leagueSeason, leagueMeta?.settings);
+  const seasonFormat = getSeasonFormat(leagueSeason, leagueMeta?.settings, leagueMeta);
   if (!seasonFormat) {
     throw new Error(
       `Unable to determine the season format for league ${leagueId}. Refresh the league settings or update the season-format configuration.`
