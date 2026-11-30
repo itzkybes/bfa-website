@@ -1,16 +1,15 @@
 <!--
   src/routes/rules/+page.svelte — League rulebook.
 
-  - Scoring rules: pulled live from Sleeper's `league.scoring_settings` so the
-    numbers always match the actual league config. Switch settings in Sleeper
-    and they show up here on the next page load.
-  - House rules: hand-authored placeholder defaults. Edit the strings in the
-    `HOUSE_RULES` block below to match your league's actual rules.
+  - Official BFA scoring values are maintained in `$lib/utils/scoringLabels.js`.
+  - Roster position counts continue to come from the active Sleeper league.
+  - House rules document the league's current dynasty, draft, FAAB, trade,
+    playoff, and roster policies.
 -->
 <script>
   import { onMount } from 'svelte';
   import { getLeague, getSeasonsChain, pickActiveLeague, BASE_LEAGUE_ID } from '$lib/api';
-  import { labelForScoringKey, groupForScoringKey, GROUP_ORDER, GROUP_LABELS } from '$lib/utils/scoringLabels';
+  import { BFA_SCORING_RULES, labelForScoringKey, groupForScoringKey, GROUP_ORDER, GROUP_LABELS } from '$lib/utils/scoringLabels';
   import { getSeasonFormat } from '$lib/compute/seasonFormat';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
@@ -23,12 +22,6 @@
   let seasonFormat = null;
 
   $: numberOfTeams = Number(league?.settings?.num_teams);
-  $: nonPlayoffTeamCount = seasonFormat
-    ? (Number.isInteger(numberOfTeams) && numberOfTeams > 0
-        ? Math.max(0, numberOfTeams - seasonFormat.playoffTeams)
-        : seasonFormat.toiletBowlTeams)
-    : null;
-
   // Rules tied to season length and qualification counts are derived from the
   // same season-format module used by standings and snapshot generation.
   $: houseRules = [
@@ -38,47 +31,58 @@
         Number.isInteger(numberOfTeams) && numberOfTeams > 0
           ? `${numberOfTeams}-team head-to-head NBA fantasy league.`
           : 'Head-to-head NBA fantasy league.',
-        'Each weekly matchup compares total points scored by each team’s starting lineup.',
-        'Owners manually select which player games count toward each week’s total through Sleeper’s game-selection feature.'
+        'Each weekly matchup is decided by the fantasy points scored by each team’s selected starting lineup.',
+        'Owners select which player games count toward each week’s total through Sleeper’s game-selection feature.',
+        seasonFormat
+          ? `The regular season runs ${seasonFormat.regularSeasonWeeks} weeks.`
+          : 'The regular-season length follows the active season’s Sleeper configuration.'
       ]
     },
     {
-      title: 'Draft',
+      title: 'Playoffs & Toilet Bowl',
       bullets: [
-        'Rookie / startup draft happens before each season via the Sleeper draft room.',
-        'Draft order is set by reverse final standings (last place picks first), with the league champion picking last.',
-        'Trading picks during the draft is allowed.'
+        'Eight teams qualify for the championship bracket.',
+        'The other three teams compete in the Toilet Bowl to determine the league’s Biggest Loser.',
+        'The playoffs consist of three rounds, with one week per round.',
+        'Points For is the regular-season standings tiebreaker.'
       ]
     },
     {
-      title: 'Waivers & Free Agency',
+      title: 'Dynasty & Keeper Format',
       bullets: [
-        'FAAB-based bidding ($50 budget per owner per season).',
-        'Waivers run daily at 9pm with a 2-day clearing period.',
-        'Outside of waivers, players are added on a first-come, first-served free-agent basis.',
-        'FAAB can be traded as part of a trade package.'
+        'BFA is a dynasty/keeper hybrid and operates as a dynasty league between keeper drafts.',
+        'A keeper draft takes place every three years. Each team keeps five players plus one eligible rookie drafted in the league since the previous keeper draft.',
+        'Example cycle (assuming a 2026 keeper draft): 2027 and 2028 are dynasty seasons, followed by the next keeper draft in 2029. At the 2029 draft, each team keeps five players plus one eligible rookie drafted during the 2026–2028 cycle.'
+      ]
+    },
+    {
+      title: 'Draft Process',
+      bullets: [
+        'Drafts are conducted asynchronously through Sleeper, with a 24-hour timer for each pick.'
+      ]
+    },
+    {
+      title: 'Free Agency & FAAB',
+      bullets: [
+        'Free agents are acquired through FAAB bidding.',
+        'Every team starts with a $50 FAAB budget.'
       ]
     },
     {
       title: 'Trades',
       bullets: [
-        seasonFormat
-          ? `Trade deadline: end of Week ${seasonFormat.regularSeasonWeeks} (regular season).`
-          : 'The trade deadline is set by league operations for each season.',
-        'No commissioner review — trades process immediately once both sides accept in Sleeper.',
-        'Collusion is grounds for league action; report any concerns to the commish.'
+        'The trade deadline is Week 17.',
+        'Once accepted, trades normally take three days to process.',
+        'For a trade accepted at the deadline, the commissioner may push it through early once the league approves it.'
       ]
     },
     {
-      title: 'Playoffs',
-      bullets: seasonFormat
-        ? [
-            `${seasonFormat.playoffTeams} teams qualify based on regular-season record. Points For breaks ties.`,
-            `The regular season runs ${seasonFormat.regularSeasonWeeks} weeks, followed by ${seasonFormat.playoffWeeks} playoff weeks (one week per round).`,
-            'Each playoff round, including the championship, is decided by that week’s matchup score.',
-            ...(nonPlayoffTeamCount == null ? [] : [`The ${nonPlayoffTeamCount} non-playoff teams compete in the Toilet Bowl.`])
-          ]
-        : ['The playoff format is not available for this season. Check the Sleeper league settings or season-format configuration.']
+      title: 'Roster Management',
+      bullets: [
+        'Each team has two IR slots. Day-to-Day players are eligible to be placed in an IR slot.',
+        'Each team has two taxi slots. Any player may be placed on taxi, provided the assignment is set before the season begins.',
+        'The starting lineup and bench slot counts follow the active Sleeper roster-position configuration shown above.'
+      ]
     },
     {
       title: 'Score Overrides',
@@ -108,7 +112,7 @@
 
       league = await getLeague(leagueId);
       seasonFormat = getSeasonFormat(league?.season ?? discoveredSeason, league?.settings, league);
-      groupedScoring = groupScoring(league?.scoring_settings || {});
+      groupedScoring = groupScoring();
       rosterSlots = parseRosterSlots(league?.roster_positions || []);
     } catch (err) {
       error = err;
@@ -118,14 +122,15 @@
     }
   }
 
-  function groupScoring(settings) {
+  function groupScoring() {
     const groups = {};
-    for (const k of Object.keys(settings)) {
-      const value = Number(settings[k]);
-      if (!Number.isFinite(value) || value === 0) continue; // skip unused or malformed rules
-      const group = groupForScoringKey(k);
+    for (const rule of BFA_SCORING_RULES) {
+      const key = rule.key;
+      const value = Number(rule.value);
+      if (!Number.isFinite(value) || value === 0) continue;
+      const group = groupForScoringKey(key);
       if (!groups[group]) groups[group] = [];
-      groups[group].push({ key: k, label: labelForScoringKey(k), value });
+      groups[group].push({ key, label: labelForScoringKey(key), value });
     }
     // Sort each group: positives first (desc), then negatives (asc).
     for (const g of Object.keys(groups)) {
@@ -166,7 +171,7 @@
   <header class="page-head rise">
     <div class="eyebrow">League · Documentation</div>
     <h1 class="page-title">Rules &amp; Scoring</h1>
-    <p class="page-sub">House rules and the full scoring system. Scoring values pulled live from Sleeper — change them in Sleeper and they update here on the next load.</p>
+    <p class="page-sub">Official BFA scoring values, roster configuration, and league rules.</p>
   </header>
 
   {#if loading}
@@ -189,6 +194,9 @@
             </div>
           {/each}
         </div>
+        <p class="slot-note">
+          Starter and bench positions mirror the active Sleeper league settings. Each team also has two IR slots (Day-to-Day players are eligible) and two taxi slots; taxi assignments must be set before the season begins.
+        </p>
       </section>
     {/if}
 
@@ -196,7 +204,7 @@
     <section class="block" data-testid="rules-scoring">
       <div class="block-head">
         <h2 class="block-title">Scoring System</h2>
-        <div class="meta-line">Live from Sleeper · Season {league?.season ?? '—'}</div>
+        <div class="meta-line">Official BFA values</div>
       </div>
 
       <div class="scoring-grid">
@@ -332,6 +340,13 @@
     color: var(--text-secondary);
     font-weight: 600;
     font-size: 0.85rem;
+  }
+
+  .slot-note {
+    margin: 1rem 0 0;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.6;
   }
 
   /* Scoring */
