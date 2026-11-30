@@ -107,7 +107,7 @@
       }
 
       league = await getLeague(leagueId);
-      seasonFormat = getSeasonFormat(league?.season ?? discoveredSeason, league?.settings);
+      seasonFormat = getSeasonFormat(league?.season ?? discoveredSeason, league?.settings, league);
       groupedScoring = groupScoring(league?.scoring_settings || {});
       rosterSlots = parseRosterSlots(league?.roster_positions || []);
     } catch (err) {
