@@ -15,8 +15,11 @@
   const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   // URL override > env override > resolved-at-runtime "live" league
   // (resolved inside loadData via pickActiveLeague). Falls back to BASE_LEAGUE_ID.
-  const leagueOverride = (urlParams && urlParams.get('league')) || import.meta.env.VITE_LEAGUE_ID || null;
-  let leagueId = leagueOverride || BASE_LEAGUE_ID;
+  const urlLeagueOverride = (urlParams && urlParams.get('league')) || null;
+  // An environment ID is the chain anchor, not a permanent season lock.
+  // Only an explicit ?league= URL parameter bypasses automatic discovery.
+  const chainAnchorLeagueId = import.meta.env.VITE_LEAGUE_ID || BASE_LEAGUE_ID;
+  let leagueId = urlLeagueOverride || chainAnchorLeagueId;
   let seasonLabel = '';
   let transactionWeekEnd = null;
   let transactionsError = null;
@@ -143,9 +146,9 @@
     try {
       // Resolve which league_id is "live" — newest in_season league preferred,
       // else newest complete league, else newest overall.
-      if (!leagueOverride) {
+      if (!urlLeagueOverride) {
         try {
-          const { seasons } = await getSeasonsChain(BASE_LEAGUE_ID);
+          const { seasons } = await getSeasonsChain(chainAnchorLeagueId);
           const active = pickActiveLeague(seasons);
           if (active?.league_id) leagueId = String(active.league_id);
           if (active?.season) seasonLabel = String(active.season);
