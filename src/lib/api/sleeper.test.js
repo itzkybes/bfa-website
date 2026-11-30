@@ -86,3 +86,35 @@ test('recent transactions retain recent trades even when other activity is more 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('recent transactions derive the scan limit from the selected season format', async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedWeeks = [];
+
+  globalThis.fetch = async (url) => {
+    const value = String(url);
+    if (value.endsWith('/league/format-test-league')) {
+      return {
+        ok: true,
+        json: async () => ({
+          league_id: 'format-test-league',
+          season: '2026',
+          settings: { playoff_week_start: 19, playoff_teams: 8 }
+        })
+      };
+    }
+
+    const week = Number(value.split('/').pop());
+    requestedWeeks.push(week);
+    return { ok: true, json: async () => [] };
+  };
+
+  try {
+    const result = await getRecentTransactions('format-test-league', { limit: 5 });
+    assert.deepEqual(requestedWeeks, Array.from({ length: 21 }, (_, index) => 21 - index));
+    assert.deepEqual(result, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
