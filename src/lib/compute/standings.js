@@ -35,9 +35,6 @@ import { getSeasonFormat } from './seasonFormat';
 import { getCompletedWeekForLeague } from './weekCutoff';
 import { filterPlayoffMatchups } from './playoffEligibility';
 
-// Sleeper "season" runs for ~24 weeks; we scan a couple extra for safety.
-const MAX_WEEKS = 25;
-
 // ─────────────────────────────────────────────────────────────────────────
 // Static-JSON → live-entry adapter
 // ─────────────────────────────────────────────────────────────────────────
@@ -135,8 +132,12 @@ export async function computeStandingsForLeague(leagueId) {
   // 2. League-level config.
   const leagueSeason = leagueMeta?.season ? String(leagueMeta.season) : null;
   const leagueName = leagueMeta?.name ?? null;
-  const seasonFormat =
-    getSeasonFormat(leagueSeason, leagueMeta?.settings) ?? getSeasonFormat(2026);
+  const seasonFormat = getSeasonFormat(leagueSeason, leagueMeta?.settings);
+  if (!seasonFormat) {
+    throw new Error(
+      `Unable to determine the BFA season format for season ${leagueSeason || 'unknown'} (league ${leagueId}). Sleeper playoff settings are missing or invalid.`
+    );
+  }
   const { playoffStart, playoffEnd, playoffTeams, toiletBowlTeams, regularSeasonWeeks, playoffWeeks } =
     seasonFormat;
   const completedThroughWeek = getCompletedWeekForLeague(leagueMeta, playoffEnd);
@@ -179,7 +180,7 @@ export async function computeStandingsForLeague(leagueId) {
 
   // 5. Adapt every available week in the saved snapshot. Missing weeks stay unavailable.
   const weekFetches = [];
-  for (let week = 1; week <= MAX_WEEKS; week++) {
+  for (let week = 1; week <= playoffEnd; week++) {
     const staticRows = seasonMatchups?.[String(week)];
     weekFetches.push(
       Promise.resolve({
