@@ -132,7 +132,7 @@ export async function computeStandingsForLeague(leagueId) {
   // 2. League-level config.
   const leagueSeason = leagueMeta?.season ? String(leagueMeta.season) : null;
   const leagueName = leagueMeta?.name ?? null;
-  const seasonFormat = getSeasonFormat(leagueSeason, leagueMeta?.settings);
+  const seasonFormat = getSeasonFormat(leagueSeason, leagueMeta?.settings, leagueMeta);
   if (!seasonFormat) {
     throw new Error(
       `Unable to determine the BFA season format for season ${leagueSeason || 'unknown'} (league ${leagueId}). Sleeper playoff settings are missing or invalid.`
