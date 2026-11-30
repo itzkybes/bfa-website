@@ -1,15 +1,17 @@
 <!-- src/routes/rosters/+page.svelte — Owner Hub (single-team picker view) -->
 <script>
   import { onMount } from 'svelte';
-  import { getSeasonsChain, getRosterMapWithOwners, getPlayersNba, getMatchupsForWeek, playerHeadshot, BASE_LEAGUE_ID, pickActiveLeague } from '$lib/api';
+  import { getLeague, getSeasonsChain, getRosterMapWithOwners, getPlayersNba, getMatchupsForWeek, playerHeadshot, BASE_LEAGUE_ID, pickActiveLeague } from '$lib/api';
   import { computeStandingsForLeague } from '$lib/compute';
   import { buildOwnerHubs } from '$lib/compute/ownerHubs';
+  import { getSeasonFormat } from '$lib/compute/seasonFormat';
   import { expandPositions } from '$lib/utils/positions';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
 
   let loading = true;
   let error = null;
+  let seasonLoadIssues = [];
   let leagueName = null;
   let season = null;
   let rosters = [];                 // [{ rosterId, team_name, ... }] sorted A→Z
@@ -22,7 +24,7 @@
   // Currently selected roster, derived reactively from the picker.
   $: selectedRoster = rosters.find((r) => r.rosterId === selectedRosterId) || null;
 
-  const STARTER_SLOTS = ['PG', 'SG', 'G', 'SF', 'PF', 'F', 'C', 'UTIL', 'UTIL'];
+  let starterSlots = [];
 
   function formatPoints(value) {
     const points = Number(value);
@@ -40,8 +42,10 @@
     const x = rawRoster || {};
     if (Array.isArray(x.starters) && x.starters.length) return x.starters;
     if (Array.isArray(x.starting_lineup) && x.starting_lineup.length) return x.starting_lineup;
-    const players = x.players || [];
-    return Array.isArray(players) ? players.slice(0, 9) : [];
+    const players = Array.isArray(x.players) ? x.players : [];
+    // If Sleeper omits an explicit lineup array, derive the starter count from
+    // this season's roster configuration instead of assuming nine slots.
+    return starterSlots.length ? players.slice(0, starterSlots.length) : [];
   }
 
   function getBench(rawRoster) {
@@ -69,11 +73,27 @@
   }
 
   async function buildCurrentSeasonSchedule(leagueId, standings, rosterMap) {
-    const playoffStart = Number(standings?.playoffStart || 19);
-    const completedThrough = Number(standings?.completedThroughWeek ?? 0);
-    const lastWeek = Number(standings?.playoffEnd || playoffStart + 2 || 21);
+    const schedule = Object.fromEntries(Object.keys(rosterMap || {}).map((rid) => [String(rid), []]));
+    const seasonFormat = getSeasonFormat(standings?.season ?? season);
+    const playoffStartValue = Number(standings?.playoffStart);
+    const playoffEndValue = Number(standings?.playoffEnd);
+    const playoffStart = Number.isInteger(playoffStartValue) && playoffStartValue > 1
+      ? playoffStartValue
+      : seasonFormat?.playoffStart;
+    const lastWeek = Number.isInteger(playoffEndValue) && playoffEndValue >= playoffStart
+      ? playoffEndValue
+      : seasonFormat?.playoffEnd;
+    // Do not assume a season's length when its format metadata is unavailable.
+    if (!Number.isInteger(playoffStart) || !Number.isInteger(lastWeek) || lastWeek < playoffStart) {
+      return schedule;
+    }
+
+    const completedValue = Number(standings?.completedThroughWeek ?? 0);
+    const completedThrough = Number.isFinite(completedValue)
+      ? Math.min(lastWeek, Math.max(0, completedValue))
+      : 0;
     const completedMatchups = standings?.collectedMatchups || {};
-    const weeks = Array.from({ length: Math.max(0, lastWeek) }, (_, i) => i + 1);
+    const weeks = Array.from({ length: lastWeek }, (_, i) => i + 1);
     const fetched = [];
     for (let offset = 0; offset < weeks.length; offset += 4) {
       const batch = weeks.slice(offset, offset + 4);
@@ -95,7 +115,6 @@
       Object.keys(rosterMap).length > 0 &&
       Object.keys(rosterMap).every((rid) => finalWeekScores.has(String(rid)));
 
-    const schedule = Object.fromEntries(Object.keys(rosterMap).map((rid) => [String(rid), []]));
     for (let index = 0; index < weeks.length; index++) {
       const week = weeks[index];
       const liveEntries = Array.isArray(fetched[index]) ? fetched[index] : [];
@@ -177,11 +196,40 @@
       season = current.season;
       leagueName = current.name;
 
-      const [rosterMap, playersMap, allSeasonResults] = await Promise.all([
+      const [leagueMeta, rosterMap, playersMap, allSeasonResults] = await Promise.all([
+        getLeague(current.league_id).catch(() => null),
         getRosterMapWithOwners(current.league_id),
         getPlayersNba(),
-        Promise.all(seasons.map((s) => computeStandingsForLeague(s.league_id).catch(() => null)))
+        Promise.all(seasons.map((s) => computeStandingsForLeague(s.league_id).catch((seasonError) => {
+          console.warn('[OwnerHub] historical season unavailable', s.season, seasonError);
+          return null;
+        })))
       ]);
+      seasonLoadIssues = seasons
+        .filter((_, index) => !allSeasonResults[index])
+        .map((seasonEntry) => String(seasonEntry.season || seasonEntry.league_id));
+
+      // Read the starter slots from this season's live league configuration.
+      // Future roster changes (new UTIL/position slots or league-size changes)
+      // should not require editing a fixed lineup array in the UI.
+      const configuredStarterSlots = Array.isArray(leagueMeta?.roster_positions)
+        ? leagueMeta.roster_positions.filter((slot) =>
+            !['BN', 'IR', 'TAXI'].includes(String(slot).toUpperCase())
+          )
+        : [];
+      const fallbackStarterCount = Math.max(
+        0,
+        ...Object.values(rosterMap || {}).map((meta) => {
+          const raw = meta?.roster_raw || {};
+          const explicit = Array.isArray(raw.starters) ? raw.starters
+            : Array.isArray(raw.starting_lineup) ? raw.starting_lineup
+              : [];
+          return explicit.length;
+        })
+      );
+      starterSlots = configuredStarterSlots.length
+        ? configuredStarterSlots
+        : Array.from({ length: fallbackStarterCount }, () => 'UTIL');
 
       const ownerHubs = buildOwnerHubs(allSeasonResults, seasons, playersMap);
       const currentStandings = allSeasonResults.find((result) => String(result?.leagueId) === String(current.league_id));
@@ -192,7 +240,7 @@
         const meta = rosterMap[rid];
         const raw = meta.roster_raw || {};
         const startersRaw = getStarters(raw);
-        const _starters = STARTER_SLOTS.map((slot, idx) => {
+        const _starters = starterSlots.map((slot, idx) => {
           const pid = startersRaw[idx] || null;
           return pid ? { slot, pid, player: getPlayerInfo(pid, playersMap) } : { slot, pid: null, player: null };
         });
@@ -276,6 +324,11 @@
   {:else if !selectedRoster}
     <div class="empty-card" data-testid="rosters-empty">No rosters available.</div>
   {:else}
+    {#if seasonLoadIssues.length}
+      <div class="data-warning" role="status">
+        Career records are missing {seasonLoadIssues.length} season(s): {seasonLoadIssues.join(', ')}. Current roster and lineup data are still available.
+      </div>
+    {/if}
     {@const roster = selectedRoster}
     <article class="team-card rise" data-testid={`team-card-${roster.rosterId}`}>
       <div class="team-head">

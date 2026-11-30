@@ -25,6 +25,7 @@
 
   let loading = true;
   let error = null;
+  let historicalSeasonIssues = [];
   let leagueId = null;
   let leagueSeason = null;
   let leagueStatus = null;
@@ -135,6 +136,7 @@
   async function loadAll() {
     loading = true;
     error = null;
+    historicalSeasonIssues = [];
     try {
       const { seasons } = await getSeasonsChain(BASE_LEAGUE_ID);
       const active = pickActiveLeague(seasons);
@@ -172,11 +174,12 @@
               };
             } catch (historyError) {
               console.warn('[Trends] historical season unavailable', season.season, historyError);
-              return null;
+              return { unavailableSeason: String(season.season || season.league_id) };
             }
           })
       );
-      leagueScoringHistory = buildLeagueScoringHistory(historicalSeasonData.filter(Boolean));
+      historicalSeasonIssues = historicalSeasonData.filter((row) => row?.unavailableSeason).map((row) => row.unavailableSeason);
+      leagueScoringHistory = buildLeagueScoringHistory(historicalSeasonData.filter((row) => row && !row.unavailableSeason));
       leagueHistoryPeakAverage = Math.max(0, ...leagueScoringHistory.map((season) => season.averageScore));
       scoringWeeks = scoringTrends.weeks;
       seasonHighScore = scoringTrends.seasonHigh;
@@ -190,24 +193,27 @@
       }
       allWeeks.sort((a, b) => a - b);
 
-      if (allWeeks.length < 1) throw new Error('Not enough completed weeks for rankings');
+      if (allWeeks.length === 0) {
+        // Preseason and early-season states are normal, not application errors.
+        weekWindow = [];
+        rankings = [];
+      } else {
+        // Rolling window: the last 4 completed regular-season weeks.
+        const latestN = allWeeks.slice(-WINDOW);
+        weekWindow = latestN;
 
-      // Rolling window: the last 4 completed regular-season weeks.
-      const latestN = allWeeks.slice(-WINDOW);
-      weekWindow = latestN;
+        const current = rankWindow(standings, latestN);
+        // Previous-window comparison is available once enough weeks exist.
+        let previous = [];
+        if (allWeeks.length >= WINDOW + 1) {
+          const prevN = allWeeks.slice(-(WINDOW + 1), -1);
+          previous = rankWindow(standings, prevN);
+        }
+        const prevRankByRid = new Map(previous.map((r) => [r.rosterId, r.rank]));
+        for (const row of current) row.prevRank = prevRankByRid.get(row.rosterId) ?? null;
 
-      const current = rankWindow(standings, latestN);
-      // Previous-week comparison: same window shifted back by 1 if we have
-      // enough weeks. Otherwise leave prevRank = null (no movement arrow).
-      let previous = [];
-      if (allWeeks.length >= WINDOW + 1) {
-        const prevN = allWeeks.slice(-(WINDOW + 1), -1);
-        previous = rankWindow(standings, prevN);
+        rankings = current;
       }
-      const prevRankByRid = new Map(previous.map((r) => [r.rosterId, r.rank]));
-      for (const r of current) r.prevRank = prevRankByRid.get(r.rosterId) ?? null;
-
-      rankings = current;
     } catch (e) {
       console.error('[PowerRankings] failed', e);
       error = e;
@@ -280,9 +286,15 @@
     <SkeletonLoader variant="row" count={10} />
   {:else if error}
     <ErrorBoundary {error} onRetry={loadAll} context="trends" />
-  {:else if rankings.length === 0}
-    <div class="empty-card" data-testid="rankings-empty">Not enough completed weeks to show trends yet. Check back after a few games.</div>
   {:else}
+    {#if historicalSeasonIssues.length}
+      <div class="data-warning" role="status">
+        Historical league scoring is missing {historicalSeasonIssues.length} season(s): {historicalSeasonIssues.join(', ')}. The history chart includes only available seasons.
+      </div>
+    {/if}
+    {#if rankings.length === 0}
+      <div class="empty-card" data-testid="rankings-empty">Not enough completed weeks to show current rankings yet. Historical scoring and the remaining trend panels are still shown below.</div>
+    {/if}
     <div class="section-heading">
       <div><div class="eyebrow">Scoring trends</div><h2>Weekly Scoring Pulse</h2></div>
       <p>Average team points by completed regular-season week. Hover over a bar to see that week’s top and lowest recorded team scores.</p>

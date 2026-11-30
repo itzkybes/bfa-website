@@ -11,6 +11,7 @@
   import { onMount } from 'svelte';
   import { getLeague, getSeasonsChain, pickActiveLeague, BASE_LEAGUE_ID } from '$lib/api';
   import { labelForScoringKey, groupForScoringKey, GROUP_ORDER, GROUP_LABELS } from '$lib/utils/scoringLabels';
+  import { getSeasonFormat } from '$lib/compute/seasonFormat';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
 
@@ -19,34 +20,33 @@
   let league = null;
   let groupedScoring = {};        // group -> [{ key, label, value }]
   let rosterSlots = [];
+  let seasonFormat = null;
 
-  // ────────────────────────────────────────────────────────────────
-  // House rules — EDIT THESE STRINGS to match your league. Sections
-  // render in the order defined here.
-  // ────────────────────────────────────────────────────────────────
-  const HOUSE_RULES = [
+  $: numberOfTeams = Number(league?.settings?.num_teams);
+  $: nonPlayoffTeamCount = seasonFormat
+    ? (Number.isInteger(numberOfTeams) && numberOfTeams > 0
+        ? Math.max(0, numberOfTeams - seasonFormat.playoffTeams)
+        : seasonFormat.toiletBowlTeams)
+    : null;
+
+  // Rules tied to season length and qualification counts are derived from the
+  // same season-format module used by standings and snapshot generation.
+  $: houseRules = [
     {
       title: 'League Format',
       bullets: [
-        '14-team head-to-head NBA fantasy league.',
-        'Each weekly matchup compares total points scored by each team\u2019s starting lineup.',
-        'Owners manually select which of their player\u2019s games count toward each week\u2019s total via Sleeper\u2019s game-selection feature.'
-      ]
-    },
-    {
-      title: 'Roster Construction',
-      bullets: [
-        'Starters: PG · SG · G · SF · PF · F · C · UTIL · UTIL',
-        'Bench: 4 slots.',
-        'Reserve (IR): 2 slots — players must be inactive / out / GTD to qualify.',
-        'Taxi: 2 slots — for younger players (vets allowed).'
+        Number.isInteger(numberOfTeams) && numberOfTeams > 0
+          ? `${numberOfTeams}-team head-to-head NBA fantasy league.`
+          : 'Head-to-head NBA fantasy league.',
+        'Each weekly matchup compares total points scored by each team’s starting lineup.',
+        'Owners manually select which player games count toward each week’s total through Sleeper’s game-selection feature.'
       ]
     },
     {
       title: 'Draft',
       bullets: [
         'Rookie / startup draft happens before each season via the Sleeper draft room.',
-        'Draft order set by reverse final standings (last place picks first), with the league champion picking last.',
+        'Draft order is set by reverse final standings (last place picks first), with the league champion picking last.',
         'Trading picks during the draft is allowed.'
       ]
     },
@@ -56,30 +56,34 @@
         'FAAB-based bidding ($50 budget per owner per season).',
         'Waivers run daily at 9pm with a 2-day clearing period.',
         'Outside of waivers, players are added on a first-come, first-served free-agent basis.',
-        'FAAB CAN be traded as part of a trade package.'
+        'FAAB can be traded as part of a trade package.'
       ]
     },
     {
       title: 'Trades',
       bullets: [
-        'Trade deadline: end of Week 18 (regular season).',
+        seasonFormat
+          ? `Trade deadline: end of Week ${seasonFormat.regularSeasonWeeks} (regular season).`
+          : 'The trade deadline is set by league operations for each season.',
         'No commissioner review — trades process immediately once both sides accept in Sleeper.',
         'Collusion is grounds for league action; report any concerns to the commish.'
       ]
     },
     {
       title: 'Playoffs',
-      bullets: [
-        '8 teams qualify based on regular-season record; ties in the standings are broken by points for.',
-        'The playoffs run for 3 weeks: one week per round, with the championship in Week 3.',
-        'Each playoff round, including the championship, is decided by that week’s matchup score.',
-        'The 6 non-playoff teams compete in the Toilet Bowl.'
-      ]
+      bullets: seasonFormat
+        ? [
+            `${seasonFormat.playoffTeams} teams qualify based on regular-season record. Points For breaks ties.`,
+            `The regular season runs ${seasonFormat.regularSeasonWeeks} weeks, followed by ${seasonFormat.playoffWeeks} playoff weeks (one week per round).`,
+            'Each playoff round, including the championship, is decided by that week’s matchup score.',
+            ...(nonPlayoffTeamCount == null ? [] : [`The ${nonPlayoffTeamCount} non-playoff teams compete in the Toilet Bowl.`])
+          ]
+        : ['The playoff format is not available for this season. Check the Sleeper league settings or season-format configuration.']
     },
     {
       title: 'Score Overrides',
       bullets: [
-        'Sleeper\u2019s scoring engine is the source of truth during the live season.',
+        'Sleeper’s scoring engine is the source of truth during the live season.',
         'For finalized seasons in this site, any manual correction (forfeit, fixed missed lock, etc.) is applied by editing `teamAScore` / `teamBScore` directly in `/static/season_matchups/{year}.json`.',
         'See `CONTRIBUTING.md` in the repo for the full data-lifecycle write-up.'
       ]
@@ -90,13 +94,20 @@
     loading = true; error = null;
     try {
       let leagueId = BASE_LEAGUE_ID;
+      let discoveredSeason = null;
       try {
         const { seasons } = await getSeasonsChain(BASE_LEAGUE_ID);
         const active = pickActiveLeague(seasons);
-        if (active?.league_id) leagueId = String(active.league_id);
-      } catch (e) { /* fallback */ }
+        if (active?.league_id) {
+          leagueId = String(active.league_id);
+          discoveredSeason = active.season;
+        }
+      } catch (e) {
+        // The anchor league remains a valid fallback if season discovery is unavailable.
+      }
 
       league = await getLeague(leagueId);
+      seasonFormat = getSeasonFormat(league?.season ?? discoveredSeason, league?.settings, league);
       groupedScoring = groupScoring(league?.scoring_settings || {});
       rosterSlots = parseRosterSlots(league?.roster_positions || []);
     } catch (err) {
@@ -110,11 +121,11 @@
   function groupScoring(settings) {
     const groups = {};
     for (const k of Object.keys(settings)) {
-      const v = settings[k];
-      if (v == null || v === 0) continue;        // skip unused rules
+      const value = Number(settings[k]);
+      if (!Number.isFinite(value) || value === 0) continue; // skip unused or malformed rules
       const group = groupForScoringKey(k);
       if (!groups[group]) groups[group] = [];
-      groups[group].push({ key: k, label: labelForScoringKey(k), value: Number(v) });
+      groups[group].push({ key: k, label: labelForScoringKey(k), value });
     }
     // Sort each group: positives first (desc), then negatives (asc).
     for (const g of Object.keys(groups)) {
@@ -127,6 +138,7 @@
   }
 
   function parseRosterSlots(positions) {
+    if (!Array.isArray(positions)) return [];
     const counts = {};
     for (const p of positions) counts[p] = (counts[p] || 0) + 1;
     const order = ['PG', 'SG', 'G', 'SF', 'PF', 'F', 'C', 'UTIL', 'BN', 'IR', 'TAXI'];
@@ -140,9 +152,11 @@
       );
   }
 
-  function fmtVal(v) {
-    if (v === Math.trunc(v)) return String(v);
-    return v.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+  function fmtVal(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '—';
+    if (Number.isInteger(number)) return String(number);
+    return number.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
   }
 
   onMount(loadData);
@@ -211,7 +225,7 @@
     </section>
 
     <!-- HOUSE RULES ─────────────────────────────────────────── -->
-    {#each HOUSE_RULES as section, i}
+    {#each houseRules as section, i}
       <section class="block" data-testid={`house-rule-${i}`}>
         <div class="block-head">
           <h2 class="block-title">{section.title}</h2>

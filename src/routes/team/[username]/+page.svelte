@@ -47,6 +47,7 @@
    * }>}
    */
   let bySeason = [];
+  let seasonLoadIssues = [];
 
   /** Overall totals across every season. */
   $: totals = bySeason.reduce(
@@ -185,8 +186,8 @@
       const orderedChain = [...chain].reverse();
 
       const results = await Promise.all(orderedChain.map(async (s) => {
-        const standings = await computeStandingsForLeague(s.league_id).catch(() => null);
-        if (!standings) return null;
+        try {
+        const standings = await computeStandingsForLeague(s.league_id);
         const rid = findRosterIdForUser(standings.rosterMap || {}, usernameLower, ownerId);
         if (!rid) return null; // owner wasn't in this season
 
@@ -226,9 +227,14 @@
           matchups,
           myMeta
         };
+        } catch (seasonError) {
+          console.warn('[Team] season unavailable', s.season, seasonError);
+          return { unavailableSeason: String(s.season || s.league_id) };
+        }
       }));
 
-      const filtered = results.filter(Boolean);
+      seasonLoadIssues = results.filter((row) => row?.unavailableSeason).map((row) => row.unavailableSeason);
+      const filtered = results.filter((row) => row && !row.unavailableSeason);
       if (filtered.length === 0) throw new Error(`No matchups found for @${username}`);
 
       // Header metadata = newest season's record (which is filtered[0]
@@ -280,6 +286,11 @@
   {:else if error}
     <ErrorBoundary {error} onRetry={loadAll} context="team matchup history" />
   {:else}
+    {#if seasonLoadIssues.length}
+      <div class="data-warning" role="status">
+        Matchup history could not be loaded for {seasonLoadIssues.length} season(s): {seasonLoadIssues.join(', ')}. Totals include only the seasons that loaded successfully.
+      </div>
+    {/if}
     {#if h2h}
       <section class="h2h-block" data-testid="h2h-block">
         <div class="h2h-head">

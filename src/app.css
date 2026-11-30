@@ -1486,3 +1486,302 @@ main#content :is(.page-sub, .block-sub, .meta-line, .section-description) {
     -webkit-overflow-scrolling: touch;
   }
 }
+
+
+/* ============================================================
+   BFA page cleanup — calmer spacing, surfaces, and hierarchy.
+   Presentation-only overrides; route data and interactions stay intact.
+   ============================================================ */
+
+:root {
+  --page-panel: rgba(15, 28, 51, .94);
+  --page-panel-raised: rgba(20, 37, 66, .82);
+  --page-border: rgba(116, 151, 205, .2);
+  --page-shadow: 0 9px 26px rgba(0, 0, 0, .2);
+}
+
+/* Keep the BFA blue/orange identity while reducing background decoration. */
+html,
+body {
+  background:
+    radial-gradient(ellipse 900px 420px at 50% -260px, rgba(21, 84, 209, .2), transparent 74%),
+    linear-gradient(180deg, #0b1427 0%, #080d1b 62%, #0b1221 100%);
+}
+
+body {
+  background-attachment: scroll;
+}
+
+main#content::before {
+  opacity: .12;
+  background:
+    radial-gradient(ellipse 520px 250px at 50% -150px, transparent 97%, rgba(207, 118, 47, .2) 98%, transparent 100%),
+    linear-gradient(90deg, transparent calc(50% - 1px), rgba(72, 125, 220, .08) 50%, transparent calc(50% + 1px));
+}
+
+/* Give every route the same page rhythm and keep content aligned. */
+main#content .page.wrap {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: clamp(1.7rem, 3vw, 2.4rem) var(--page-gutter, clamp(1rem, 3vw, 1.5rem)) clamp(2.8rem, 4vw, 3.75rem);
+}
+
+main#content .page-head {
+  margin-bottom: clamp(1.35rem, 2.5vw, 1.9rem);
+}
+
+main#content .page-head .head-row {
+  align-items: flex-end;
+  gap: 1rem 1.5rem;
+}
+
+main#content .page-title {
+  margin: .2rem 0 .45rem;
+  font-size: clamp(2.15rem, 4.4vw, 3.45rem);
+  line-height: .98;
+  letter-spacing: .025em;
+  text-shadow: none;
+}
+
+main#content .page-sub {
+  max-width: 64ch;
+  color: #aebbd0;
+  font-size: .96rem;
+  line-height: 1.55;
+}
+
+/* Consistent section headings without adding another banner or page header. */
+main#content :is(.section-heading, .section-header) {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  margin: 1.65rem 0 .9rem;
+  min-width: 0;
+}
+
+main#content :is(.section-heading h2, .section-header .section-title) {
+  margin: .18rem 0 0;
+  color: #f3f6fc !important;
+  -webkit-text-fill-color: #f3f6fc !important;
+  font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+  line-height: 1.05;
+  letter-spacing: .035em;
+  text-shadow: none;
+}
+
+main#content :is(.section-heading p, .section-header .section-description) {
+  max-width: 58ch;
+  color: #9eacc3;
+  font-size: .84rem;
+  line-height: 1.5;
+}
+
+main#content .section-header .section-meta {
+  color: #aebbd0;
+  font-size: .78rem;
+}
+
+/* A quieter shared card treatment: one surface, one border, restrained shadow. */
+main#content :is(
+  .block,
+  .surface,
+  .card,
+  .team-card,
+  .recap-block,
+  .pulse-panel,
+  .movement-panel,
+  .history-panel
+) {
+  background: var(--page-panel);
+  border: 1px solid var(--page-border);
+  border-radius: 8px;
+  box-shadow: var(--page-shadow);
+}
+
+main#content :is(.block-head, .recap-head) {
+  padding: .9rem 1.05rem;
+  background: rgba(255, 255, 255, .018);
+  border-bottom: 1px solid rgba(116, 151, 205, .16);
+}
+
+main#content :is(.block-title, .recap-title) {
+  color: #eef3fb;
+  font-size: 1.05rem;
+  line-height: 1.15;
+  letter-spacing: .055em;
+}
+
+main#content :is(.block-sub, .recap-sub) {
+  color: #91a1ba;
+  line-height: 1.4;
+}
+
+main#content :is(
+  .owner-hub,
+  .advanced-stats,
+  .season-schedule,
+  .season-history,
+  .franchise-records,
+  .movement-panel,
+  .history-panel
+) {
+  border-color: rgba(116, 151, 205, .18);
+  border-radius: 7px;
+  box-shadow: none;
+}
+
+main#content :is(.owner-hub, .advanced-stats, .season-schedule, .season-history, .franchise-records) {
+  background: rgba(12, 23, 43, .78);
+}
+
+main#content :is(.hub-stat, .record-card, .schedule-row, .player-pill, .recap-card, .pulse-stat) {
+  border-color: rgba(116, 151, 205, .16);
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+main#content :is(.hub-stat, .record-card, .schedule-row, .player-pill, .recap-card, .pulse-stat) {
+  background: rgba(7, 15, 29, .58);
+}
+
+/* Bring all BFA tables onto the same restrained visual system. */
+main#content .bfa-table thead th {
+  color: #c4d1e5;
+  background: rgba(21, 84, 209, .16);
+  border-bottom: 1px solid rgba(116, 151, 205, .28);
+  font-size: .66rem;
+  letter-spacing: .075em;
+}
+
+main#content .bfa-table tbody td {
+  color: #b0bdd1;
+  line-height: 1.4;
+}
+
+main#content .bfa-table tbody td:first-child {
+  color: #edf2fa;
+}
+
+main#content .bfa-table tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, .018);
+}
+
+main#content .bfa-table tbody tr:hover {
+  background: rgba(21, 84, 209, .1);
+}
+
+main#content .bfa-table tbody tr.champion-row {
+  background: linear-gradient(90deg, rgba(207, 118, 47, .12), rgba(207, 118, 47, .015));
+  border-left-color: var(--accent);
+}
+
+/* Use the same control shape and quieter focus treatment throughout. */
+main#content :is(input, select, textarea, .btn) {
+  border-radius: 6px;
+}
+
+main#content :is(input, select, textarea) {
+  border-color: rgba(116, 151, 205, .28);
+  background-color: rgba(9, 18, 34, .9);
+}
+
+main#content :is(input, select, textarea):focus-visible,
+main#content :is(button, a, .btn):focus-visible {
+  outline: 2px solid rgba(207, 118, 47, .85);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* Tighter mobile rhythm while preserving the existing labelled table cards. */
+@media (max-width: 760px) {
+  main#content .page.wrap {
+    padding-top: 1.45rem;
+    padding-bottom: 2.5rem;
+  }
+
+  main#content .page-head {
+    margin-bottom: 1.25rem;
+  }
+
+  main#content :is(.section-heading, .section-header) {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: .4rem;
+    margin: 1.35rem 0 .75rem;
+  }
+
+  main#content :is(.block-head, .recap-head) {
+    padding: .78rem .85rem;
+  }
+
+  main#content .bfa-table tbody tr {
+    border-color: rgba(116, 151, 205, .2);
+    border-radius: 7px;
+    box-shadow: none;
+  }
+
+  main#content .bfa-table tbody td {
+    border-color: rgba(116, 151, 205, .12);
+  }
+}
+
+/* Clear, non-blocking notice for incomplete archive data. */
+main#content .data-warning {
+  margin: 0 0 1rem;
+  padding: .8rem 1rem;
+  border: 1px solid rgba(207, 118, 47, .32);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: rgba(207, 118, 47, .075);
+  color: #e0c5a9;
+  font-size: .86rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Resolve dense table headers without allowing labels to collide. */
+main#content .page.wrap {
+  max-width: 1320px;
+}
+
+main#content .page.wrap.page-records-team {
+  max-width: 1640px;
+}
+
+main#content .page.wrap.page-records-player {
+  max-width: 1480px;
+}
+
+@media (min-width: 981px) {
+  main#content .table-wrap .bfa-table {
+    width: 100%;
+    min-width: 0;
+    table-layout: auto;
+  }
+
+  main#content .bfa-table thead th {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+    font-size: .6rem;
+    letter-spacing: .03em;
+    line-height: 1.2;
+    padding-inline: .55rem;
+    vertical-align: bottom;
+  }
+}
+
+@media (max-width: 980px) {
+  main#content .bfa-table thead th {
+    white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+    line-height: 1.2;
+    padding-inline: .45rem;
+  }
+}

@@ -3,20 +3,23 @@
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
-  import { getSeasonsChain, BASE_LEAGUE_ID, pickActiveLeague, getPlayersNba, playerHeadshot } from '$lib/api';
+  import { getSeasonsChain, getLeague, BASE_LEAGUE_ID, pickActiveLeague, getPlayersNba, playerHeadshot } from '$lib/api';
   import { computeMatchupsForLeagueWeek, starterPointsByPid } from '$lib/compute';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
   import { avatarOrPlaceholder } from '$lib/utils/format';
+  import { getSeasonFormat } from '$lib/compute/seasonFormat';
+  import { getCompletedWeekForLeague } from '$lib/compute/weekCutoff';
 
   let loading = true;
   let error = null;
   let seasons = [];
   let selectedSeason = null;     // season number or league_id string
   let selectedLeagueId = null;
+  let selectedSeasonFormat = null;
   let selectedWeek = 1;
-  let playoffStart = 19;
-  let playoffEnd = 21;
+  let playoffStart = null;
+  let playoffEnd = null;
   let matchupsRows = [];
   let weekOptions = { regular: [], playoffs: [] };
   let completedThroughWeek = null;
@@ -32,6 +35,7 @@
   // newer fetch's result with an older fetch that finished later. Only ever
   // checked inside the async loader — never read in markup.
   let fetchInFlight = null;
+  let seasonChangeToken = 0;
   // Used to render a subtle inline "refreshing…" pill while a background
   // re-fetch is happening. Distinct from `loading`, which still blanks the
   // page on FIRST load only.
@@ -136,25 +140,37 @@
 
   async function loadSeasons() {
     const { seasons: chain } = await getSeasonsChain(BASE_LEAGUE_ID);
+    if (!Array.isArray(chain) || chain.length === 0) {
+      throw new Error('No BFA seasons are currently available from Sleeper.');
+    }
     seasons = chain;
+
     const urlSeason = $page.url.searchParams.get('season');
-    const urlWeek = $page.url.searchParams.get('week');
-    if (urlSeason) {
-      const found = chain.find(s => String(s.season) === String(urlSeason) || String(s.league_id) === String(urlSeason));
-      if (found) {
-        selectedSeason = found.season ?? found.league_id;
-        selectedLeagueId = found.league_id;
-      }
+    const urlWeek = Number($page.url.searchParams.get('week'));
+    const requestedSeason = urlSeason
+      ? chain.find((s) => String(s.season) === String(urlSeason) || String(s.league_id) === String(urlSeason))
+      : null;
+    // Invalid or retired URL season values gracefully fall back to the active league.
+    const active = pickActiveLeague(chain);
+    const selected = requestedSeason || active || chain[chain.length - 1];
+    selectedSeason = selected.season ?? selected.league_id;
+    selectedLeagueId = String(selected.league_id);
+
+    const leagueMeta = await getLeague(selectedLeagueId).catch(() => null);
+    selectedSeasonFormat = getSeasonFormat(selected.season, leagueMeta?.settings);
+    if (!selectedSeasonFormat) {
+      throw new Error(
+        `The season format for ${selected.season || selectedLeagueId} is unavailable. Check Sleeper's playoff settings or the BFA season-format configuration.`
+      );
     }
-    if (!selectedSeason && chain.length) {
-      // Default to the active league (in_season → complete → newest) so the
-      // dropdown doesn't open on a not-yet-drafted future season with no data.
-      const active = pickActiveLeague(chain);
-      const latest = active || chain[chain.length - 1];
-      selectedSeason = latest.season ?? latest.league_id;
-      selectedLeagueId = latest.league_id;
-    }
-    selectedWeek = urlWeek ? Number(urlWeek) : 1;
+
+    const maxWeek = selectedSeasonFormat.playoffEnd;
+    const completedThrough = getCompletedWeekForLeague(leagueMeta, maxWeek);
+    const requestedWeekIsComplete = Number.isInteger(urlWeek) &&
+      urlWeek >= 1 && urlWeek <= maxWeek && urlWeek <= completedThrough;
+    selectedWeek = requestedWeekIsComplete
+      ? urlWeek
+      : Math.max(1, Math.min(maxWeek, completedThrough));
   }
 
   /**
@@ -162,14 +178,38 @@
    * cache into the reactive state. Idempotent — safe to call repeatedly.
    */
   function applySnapshot(snap) {
-    matchupsRows = snap.matchupsRows || [];
-    completedThroughWeek = snap.completedThroughWeek ?? null;
-    playoffStart = snap.playoffStart;
-    playoffEnd = snap.playoffEnd;
-    const maxWeek = snap.completedThroughWeek == null ? Infinity : snap.completedThroughWeek;
+    matchupsRows = Array.isArray(snap.matchupsRows) ? snap.matchupsRows : [];
+    const completed = Number(snap.completedThroughWeek);
+    completedThroughWeek = Number.isInteger(completed) && completed >= 0 ? completed : null;
+
+    const seasonRecord = seasons.find((s) =>
+      String(s.league_id) === String(selectedLeagueId)
+    );
+    const seasonFormat = selectedSeasonFormat || getSeasonFormat(seasonRecord?.season);
+    const startFromSnapshot = Number(snap.playoffStart);
+    const endFromSnapshot = Number(snap.playoffEnd);
+    const nextStart = Number.isInteger(startFromSnapshot) && startFromSnapshot > 1
+      ? startFromSnapshot
+      : seasonFormat?.playoffStart;
+    const nextEnd = Number.isInteger(endFromSnapshot) && endFromSnapshot >= nextStart
+      ? endFromSnapshot
+      : seasonFormat?.playoffEnd;
+
+    if (!Number.isInteger(nextStart) || !Number.isInteger(nextEnd) || nextEnd < nextStart) {
+      playoffStart = null;
+      playoffEnd = null;
+      weekOptions = { regular: [], playoffs: [] };
+      return;
+    }
+
+    playoffStart = nextStart;
+    playoffEnd = nextEnd;
+    const maxWeek = completedThroughWeek == null ? nextEnd : Math.min(nextEnd, completedThroughWeek);
     weekOptions = {
       regular: Array.from({ length: Math.max(0, Math.min(playoffStart - 1, maxWeek)) }, (_, i) => i + 1),
-      playoffs: Array.from({ length: Math.max(0, Math.min(3, maxWeek - playoffStart + 1)) }, (_, i) => playoffStart + i)
+      playoffs: Array.from({
+        length: Math.max(0, Math.min(playoffEnd - playoffStart + 1, maxWeek - playoffStart + 1))
+      }, (_, i) => playoffStart + i)
     };
   }
 
@@ -186,6 +226,8 @@
 
     // Hot path — cached snapshot exists.
     if (weekCache[key]) {
+      // A cached selection supersedes any older in-flight week request.
+      fetchInFlight = null;
       applySnapshot(weekCache[key]);
       loading = false;
       error = null;
@@ -220,8 +262,11 @@
       console.error('[Matchups] failed', e);
       error = e;
     } finally {
-      loading = false;
-      bgRefreshing = false;
+      // A stale request must not clear the loading state for a newer selection.
+      if (fetchInFlight === inflightKey) {
+        loading = false;
+        bgRefreshing = false;
+      }
     }
   }
 
@@ -253,64 +298,106 @@
    * in the cache, and limits to 4 in-flight requests at a time so we
    * don't hammer the Sleeper CDN.
    */
-  async function prefetchSeason(leagueId, playoffStartLocal) {
-    if (!leagueId) return;
-    const weeks = Array.from({ length: (playoffStartLocal || 19) - 1 + 3 }, (_, i) => i + 1);
-    const queue = weeks.filter((w) => !weekCache[cacheKey(leagueId, w)]);
+  async function prefetchSeason(leagueId, playoffStartLocal = null) {
+    if (!leagueId || selectedLeagueId !== leagueId) return;
+    const seasonRecord = seasons.find((s) => String(s.league_id) === String(leagueId));
+    const seasonFormat = selectedSeasonFormat || getSeasonFormat(seasonRecord?.season);
+    const startFromSnapshot = Number(playoffStartLocal);
+    const playoffStartForSeason = Number.isInteger(startFromSnapshot) && startFromSnapshot > 1
+      ? startFromSnapshot
+      : seasonFormat?.playoffStart;
+    const playoffEndForSeason = seasonFormat?.playoffEnd;
+    if (!Number.isInteger(playoffEndForSeason) || playoffEndForSeason < 1) return;
+
+    const weeks = Array.from({ length: playoffEndForSeason }, (_, i) => i + 1);
+    const queue = weeks.filter((week) => !weekCache[cacheKey(leagueId, week)]);
     const CONCURRENCY = 4;
+
     async function worker() {
       while (queue.length) {
-        const wk = queue.shift();
-        // Bail out if the user has navigated to a different season meanwhile.
+        const week = queue.shift();
         if (selectedLeagueId !== leagueId) return;
         try {
-          const out = await computeMatchupsForLeagueWeek(leagueId, wk);
+          const out = await computeMatchupsForLeagueWeek(leagueId, week);
           const snap = {
-            matchupsRows: out.matchupsRows || [],
+            matchupsRows: Array.isArray(out.matchupsRows) ? out.matchupsRows : [],
             playoffStart: out.playoffStart,
             playoffEnd: out.playoffEnd,
             completedThroughWeek: out.completedThroughWeek ?? null
           };
-          // Late insert — only set if the user hasn't navigated away.
           if (selectedLeagueId === leagueId) {
-            weekCache = { ...weekCache, [cacheKey(leagueId, wk)]: snap };
+            weekCache = { ...weekCache, [cacheKey(leagueId, week)]: snap };
           }
-        } catch (e) { /* one missing week shouldn't kill the prefetch */ }
+        } catch (e) {
+          // A missing or unavailable week must not cancel the remaining prefetch.
+        }
       }
     }
-    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
   }
 
-  function onSeasonChange(e) {
-    const val = e.target.value;
-    const found = seasons.find(s => String(s.season) === val || String(s.league_id) === val);
+  async function onSeasonChange(e) {
+    const value = e.target.value;
+    const found = seasons.find((s) =>
+      String(s.season) === value || String(s.league_id) === value
+    );
     if (!found) return;
+
+    const requestToken = ++seasonChangeToken;
+    const nextLeagueId = String(found.league_id);
+    const leagueMeta = await getLeague(nextLeagueId).catch(() => null);
+    if (requestToken !== seasonChangeToken) return;
+    const nextFormat = getSeasonFormat(found.season, leagueMeta?.settings);
+    if (!nextFormat) {
+      error = new Error(
+        `The season format for ${found.season || nextLeagueId} is unavailable. Check Sleeper's playoff settings or the BFA season-format configuration.`
+      );
+      return;
+    }
+
     selectedSeason = found.season ?? found.league_id;
-    selectedLeagueId = found.league_id;
+    selectedLeagueId = nextLeagueId;
+    selectedSeasonFormat = nextFormat;
+    selectedWeek = 1;
     completedThroughWeek = null;
-    goto(`?season=${encodeURIComponent(val)}&week=${selectedWeek}`, { replaceState: true });
-    loadMatchups();
-    // Kick off a background prefetch for the new season — week 1 is in
-    // flight via loadMatchups() above, and the rest will follow with
-    // 4-wide concurrency. Subsequent week switches in this season will be
-    // instant once the prefetch settles (~2-3s on Sleeper's CDN).
-    prefetchSeason(selectedLeagueId, playoffStart);
+    playoffStart = null;
+    playoffEnd = null;
+    weekOptions = { regular: [], playoffs: [] };
+    fetchInFlight = null;
+    goto(`?season=${encodeURIComponent(value)}&week=1`, { replaceState: true });
+
+    await loadMatchups();
+    // Wait for the selected season's own snapshot before using its week range.
+    if (selectedLeagueId === nextLeagueId) {
+      await prefetchSeason(selectedLeagueId, playoffStart);
+    }
   }
 
   function onWeekChange(e) {
-    selectedWeek = Number(e.target.value);
+    const requestedWeek = Number(e.target.value);
+    if (
+      !Number.isInteger(requestedWeek) ||
+      requestedWeek < 1 ||
+      !Number.isInteger(playoffEnd) ||
+      requestedWeek > playoffEnd
+    ) return;
+    selectedWeek = requestedWeek;
     goto(`?season=${encodeURIComponent(selectedSeason)}&week=${selectedWeek}`, { replaceState: true });
     loadMatchups();
   }
 
   onMount(async () => {
-    await loadSeasons();
-    // Fire the players-map fetch in parallel — recap top-scorer needs names.
+    try {
+      await loadSeasons();
+    } catch (loadError) {
+      error = loadError;
+      loading = false;
+      return;
+    }
+
     const playersPromise = getPlayersNba().catch(() => ({}));
     await loadMatchups({ isInitial: true });
     playersMap = await playersPromise;
-    // Start prefetching every other week in the background. We have to
-    // wait for `loadMatchups` so we know `playoffStart` for the season.
     prefetchSeason(selectedLeagueId, playoffStart);
   });
 </script>
@@ -334,6 +421,9 @@
 
         <label for="week" class="visually-hidden">Week</label>
         <select id="week" on:change={onWeekChange} value={selectedWeek} data-testid="matchups-week-select">
+          {#if !weekOptions.regular?.length && !weekOptions.playoffs?.length}
+            <option value={selectedWeek} disabled>No completed weeks yet</option>
+          {/if}
           {#if weekOptions.regular?.length}
             <optgroup label="Regular Season">
               {#each weekOptions.regular as w}

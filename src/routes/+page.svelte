@@ -2,11 +2,12 @@
 <script>
   import { onMount } from 'svelte';
   import {
-    fetchWithCache,
+    fetchWithCache, getLeague,
     getSeasonsChain, BASE_LEAGUE_ID,
     pickActiveLeague, getRecentTransactions,
     getPlayersNba, getRosterMapWithOwners, playerHeadshot
   } from '$lib/api';
+  import { getSeasonFormat } from '$lib/compute/seasonFormat';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import SectionHeader from '$lib/components/SectionHeader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
@@ -14,9 +15,14 @@
   const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   // URL override > env override > resolved-at-runtime "live" league
   // (resolved inside loadData via pickActiveLeague). Falls back to BASE_LEAGUE_ID.
-  const leagueOverride = (urlParams && urlParams.get('league')) || import.meta.env.VITE_LEAGUE_ID || null;
-  let leagueId = leagueOverride || BASE_LEAGUE_ID;
+  const urlLeagueOverride = (urlParams && urlParams.get('league')) || null;
+  // An environment ID is the chain anchor, not a permanent season lock.
+  // Only an explicit ?league= URL parameter bypasses automatic discovery.
+  const chainAnchorLeagueId = import.meta.env.VITE_LEAGUE_ID || BASE_LEAGUE_ID;
+  let leagueId = urlLeagueOverride || chainAnchorLeagueId;
   let seasonLabel = '';
+  let transactionWeekEnd = null;
+  let transactionsError = null;
   let recentTransactions = [];
   let transactionsLoading = true;
   let transactionsUpdating = false;
@@ -140,19 +146,36 @@
     try {
       // Resolve which league_id is "live" — newest in_season league preferred,
       // else newest complete league, else newest overall.
-      if (!leagueOverride) {
+      if (!urlLeagueOverride) {
         try {
-          const { seasons } = await getSeasonsChain(BASE_LEAGUE_ID);
+          const { seasons } = await getSeasonsChain(chainAnchorLeagueId);
           const active = pickActiveLeague(seasons);
           if (active?.league_id) leagueId = String(active.league_id);
           if (active?.season) seasonLabel = String(active.season);
         } catch (_) { /* keep fallback leagueId */ }
       }
 
-      const [_rosters, _users] = await Promise.all([
+      const [_rosters, _users, leagueMeta] = await Promise.all([
         fetchWithCache(`https://api.sleeper.app/v1/league/${encodeURIComponent(leagueId)}/rosters`, {}, CACHE_10_MIN),
-        fetchWithCache(`https://api.sleeper.app/v1/league/${encodeURIComponent(leagueId)}/users`, {}, CACHE_10_MIN)
+        fetchWithCache(`https://api.sleeper.app/v1/league/${encodeURIComponent(leagueId)}/users`, {}, CACHE_10_MIN),
+        getLeague(leagueId).catch(() => null)
       ]);
+      seasonLabel = String(leagueMeta?.season || seasonLabel || '');
+
+      // Transaction endpoints are week-scoped. Use this season's configured
+      // playoff end rather than a fixed scan limit so future season lengths
+      // and historic formats are handled consistently.
+      const transactionSeasonFormat = getSeasonFormat(seasonLabel, leagueMeta?.settings, leagueMeta);
+      const configuredPlayoffStart = Number(leagueMeta?.settings?.playoff_week_start);
+      const fallbackTransactionWeekEnd =
+        Number.isInteger(configuredPlayoffStart) && configuredPlayoffStart > 1
+          ? configuredPlayoffStart + 2
+          : Number(leagueMeta?.settings?.last_scored_leg) > 0
+            ? Number(leagueMeta.settings.last_scored_leg)
+            : Number(leagueMeta?.settings?.leg) > 0
+              ? Number(leagueMeta.settings.leg)
+              : null;
+      transactionWeekEnd = transactionSeasonFormat?.playoffEnd ?? fallbackTransactionWeekEnd;
       rosters = _rosters;
       users = _users;
       await pickRandoPlayer();
@@ -185,6 +208,7 @@
 
   async function loadRecentTransactions() {
     transactionsLoading = true;
+    transactionsError = null;
     try {
       const rosterMapPromise = getRosterMapWithOwners(leagueId)
         .catch(() => ({}))
@@ -200,7 +224,7 @@
       const [transactions, rmap] = await Promise.all([
         getRecentTransactions(leagueId, {
           weekFrom: 1,
-          weekTo: 25,
+          weekTo: transactionWeekEnd,
           limit: 18,
           onProgress: (partialTransactions) => {
             rawRecentTransactions = partialTransactions;
@@ -220,6 +244,9 @@
       recentTransactions = rawRecentTransactions.map((transaction) =>
         enrichTransaction(transaction, rosterMap, playersMap)
       );
+    } catch (activityError) {
+      transactionsError = activityError;
+      throw activityError;
     } finally {
       transactionsLoading = false;
       transactionsUpdating = false;
@@ -417,6 +444,8 @@
 
   {#if transactionsLoading}
     <SkeletonLoader variant="row" count={3} />
+  {:else if transactionsError}
+    <ErrorBoundary error={transactionsError} onRetry={loadRecentTransactions} context="recent transactions" />
   {:else if !recentTransactions.length}
     <div class="empty-card" data-testid="transactions-empty">No completed transactions yet.</div>
   {:else if !visibleTransactions.length}

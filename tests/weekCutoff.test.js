@@ -31,3 +31,26 @@ test('invalid active-season leg conservatively exposes no weeks', () => {
   assert.equal(getCompletedWeekForLeague({ status: 'in_season', settings: { leg: 0 } }, 21), 0);
   assert.equal(getCompletedWeekForLeague({ status: 'in_season', settings: { leg: 'unknown' } }, 21), 0);
 });
+
+
+test('default cutoff derives the final week from the BFA season format', () => {
+  assert.equal(
+    getCompletedWeekForLeague({ status: 'complete', season: '2026', settings: { leg: 22, playoff_week_start: 19, playoff_teams: 8, num_teams: 14 } }),
+    21
+  );
+  assert.equal(
+    getCompletedWeekForLeague({ status: 'in_season', season: '2025', settings: { leg: 18 } }),
+    17
+  );
+});
+
+test('unknown season formats use valid Sleeper playoff settings or fail closed', () => {
+  assert.equal(
+    getCompletedWeekForLeague({ status: 'complete', season: '2021', settings: { playoff_week_start: 17 } }),
+    19
+  );
+  assert.equal(
+    getCompletedWeekForLeague({ status: 'complete', season: '2021', settings: {} }),
+    0
+  );
+});

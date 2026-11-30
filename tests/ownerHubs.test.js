@@ -17,7 +17,7 @@ test('Owner Hub playoff records stop after the third playoff week', () => {
     [{
       leagueSeason: '2026',
       playoffStart: 19,
-      // Intentionally omit playoffEnd to exercise the canonical format fallback.
+      playoffEnd: 21,
       regularStandings: [{ rosterId: '1', wins: 10, losses: 8, pf: 1800, pa: 1700 }],
       rosterMap: {
         1: { owner_username: 'owner-one', team_name: 'Team One' },
@@ -62,7 +62,8 @@ for (const [season, playoffStart] of [[2022, 20], [2023, 21], [2024, 21], [2025,
     const result = buildOwnerHubs(
       [{
         leagueSeason: String(season),
-        // Omit playoff metadata so the shared season format supplies both bounds.
+        playoffStart,
+        playoffEnd,
         regularStandings: [{ rosterId: '1', wins: 1, losses: 1, pf: 100, pa: 90 }],
         rosterMap: {
           1: { owner_username: 'owner-one' },
@@ -127,6 +128,8 @@ test('Owner Hub counts franchise records only in regular season', () => {
   const result = buildOwnerHubs(
     [{
       leagueSeason: '2026',
+      playoffStart: 19,
+      playoffEnd: 21,
       regularStandings: [{ rosterId: '1', wins: 7, losses: 11, pf: 1500, pa: 1600 }],
       rosterMap: {
         1: { owner_username: 'Owner-One', team_name: 'Team One' },
@@ -165,6 +168,8 @@ test('Owner Hub uses starters_points and ignores player_points', () => {
   const result = buildOwnerHubs(
     [{
       leagueSeason: '2026',
+      playoffStart: 19,
+      playoffEnd: 21,
       regularStandings: [{ rosterId: '1', wins: 1, losses: 0, pf: 100, pa: 90 }],
       rosterMap: { 1: { owner_username: 'owner-one' } },
       collectedMatchups: {

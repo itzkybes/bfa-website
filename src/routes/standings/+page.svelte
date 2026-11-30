@@ -13,6 +13,7 @@
   let error = null;
   let seasons = [];
   let seasonsResults = [];
+  let seasonLoadIssues = [];
   let selectedSeasonId = null;
   let playersMap = {};
 
@@ -139,24 +140,38 @@
     error = null;
     try {
       const { seasons: chain } = await getSeasonsChain(BASE_LEAGUE_ID);
+      if (!Array.isArray(chain) || chain.length === 0) {
+        throw new Error('No BFA seasons are currently available from Sleeper.');
+      }
       seasons = chain;
 
-      // Resolve selected season from URL — default to the active league
-      // (in_season → complete → newest) so we don't land on a not-yet-drafted
-      // pre-draft 2026 league with empty tables.
+      // Invalid or retired season links should not leave the page on an empty
+      // selector. Prefer the requested season when it exists, then the active
+      // season, and finally the newest discovered season.
       const urlParam = $page.url.searchParams.get('season');
+      const requested = urlParam
+        ? chain.find((s) => String(s.season) === String(urlParam) || String(s.league_id) === String(urlParam))
+        : null;
       const active = pickActiveLeague(chain);
-      const latest = active || (chain.length ? chain[chain.length - 1] : null);
-      selectedSeasonId = urlParam || (latest?.season != null ? String(latest.season) : String(latest?.league_id || BASE_LEAGUE_ID));
+      const latest = active || chain[chain.length - 1];
+      const selected = requested || latest;
+      selectedSeasonId = String(selected?.season ?? selected?.league_id ?? BASE_LEAGUE_ID);
 
-      // Compute standings for ALL seasons (so dropdown can switch without
-      // refetching) AND fetch the NBA players map for the MVP-race
-      // headshots/names — both in parallel.
+      // One missing archive must not blank every season. Keep failures explicit
+      // so the tables remain useful without pretending the record set is whole.
       const [results, players] = await Promise.all([
-        Promise.all(chain.map((s) => computeStandingsForLeague(s.league_id))),
+        Promise.all(chain.map(async (season) => {
+          try {
+            return await computeStandingsForLeague(season.league_id);
+          } catch (seasonError) {
+            console.warn('[Standings] season unavailable', season.season, seasonError);
+            return null;
+          }
+        })),
         getPlayersNba().catch(() => ({}))
       ]);
-      seasonsResults = results;
+      seasonLoadIssues = chain.filter((_, index) => !results[index]).map((season) => String(season.season || season.league_id));
+      seasonsResults = results.filter(Boolean);
       playersMap = players;
     } catch (e) {
       console.error('[Standings] failed', e);
@@ -193,7 +208,7 @@
         <label for="season-select" class="visually-hidden">Season</label>
         <select id="season-select" on:change={onSeasonChange} bind:value={selectedSeasonId} data-testid="standings-season-select">
           {#each seasons as s}
-            <option value={s.season}>{s.season}</option>
+            <option value={s.season ?? s.league_id}>{s.season ?? s.name ?? s.league_id}</option>
           {/each}
         </select>
       </div>
@@ -205,6 +220,11 @@
   {:else if error}
     <ErrorBoundary {error} onRetry={loadAll} context="standings" />
   {:else}
+    {#if seasonLoadIssues.length}
+      <div class="data-warning" role="status">
+        Some seasons could not be loaded ({seasonLoadIssues.join(', ')}). Standings and totals below include only the seasons that loaded successfully.
+      </div>
+    {/if}
     {#if mvpRace && mvpRace.top5.length}
       <section class="mvp-race" aria-labelledby="mvp-race-h" data-testid="mvp-race-block">
         <div class="block-head">
@@ -265,10 +285,10 @@
                 <th class="col-num" title="Regular-season losses">Losses</th>
                 <th class="col-num" title="Regular-season win percentage; ties count as half a win">Win %</th>
                 <th class="col-num" title="Longest consecutive wins this season">Best Streak</th>
-                <th class="col-num" title="Number of regular-season weeks this team tied for the lowest points total in the league">League Weekly Lows</th>
+                <th class="col-num" title="Number of regular-season weeks this team tied for the lowest points total in the league">Weekly Lows</th>
                 <th class="col-num" title="Longest consecutive losses this season">Worst Streak</th>
-                <th class="col-num" title="Total points scored by this team">Points For</th>
-                <th class="col-num" title="Total points scored against this team">Points Against</th>
+                <th class="col-num" title="Total points scored by this team">PF</th>
+                <th class="col-num" title="Total points scored against this team">PA</th>
               </tr>
             </thead>
             <tbody>
@@ -306,7 +326,7 @@
                   <td class="col-num pf"><span class="num">{row.pf}</span></td>
                   <td class="col-num"><span class="num muted">{row.pa}</span></td>
                 </tr>
-                {#if idx === (Number(selectedResult?.playoffTeams) || 8) - 1 && idx < selectedResult.regularStandings.length - 1}
+                {#if Number.isInteger(Number(selectedResult?.playoffTeams)) && idx === Number(selectedResult.playoffTeams) - 1 && idx < selectedResult.regularStandings.length - 1}
                   <tr class="playoff-cutoff-row" aria-label="Playoff cutoff">
                     <td colspan="11"><span>PLAYOFF CUTOFF</span></td>
                   </tr>
@@ -333,8 +353,8 @@
                 <th>Team</th>
                 <th class="col-num" title="Playoff wins">Wins</th>
                 <th class="col-num" title="Playoff losses">Losses</th>
-                <th class="col-num" title="Points scored across all playoff games">Points For</th>
-                <th class="col-num" title="Points allowed across all playoff games">Points Against</th>
+                <th class="col-num" title="Points scored across all playoff games">PF</th>
+                <th class="col-num" title="Points allowed across all playoff games">PA</th>
               </tr>
             </thead>
             <tbody>

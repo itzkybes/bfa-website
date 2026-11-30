@@ -4,6 +4,7 @@
   import { getSeasonsChain, BASE_LEAGUE_ID } from '$lib/api';
   import { computeStandingsForLeague } from '$lib/compute';
   import { buildLeagueRecordBook } from '$lib/compute/leagueRecords';
+  import { getSeasonFormat } from '$lib/compute/seasonFormat';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
   import { avatarOrPlaceholder } from '$lib/utils/format';
@@ -11,6 +12,7 @@
   let loading = true;
   let progress = '';
   let error = null;
+  let seasonLoadIssues = [];
   let aggregatedRegular = [];
   let aggregatedPlayoff = [];
   let singleSeasonWins = [];
@@ -44,6 +46,8 @@
     loading = true; progress = 'Fetching season chain…'; error = null;
     try {
       const { seasons } = await getSeasonsChain(BASE_LEAGUE_ID);
+      if (!Array.isArray(seasons) || seasons.length === 0) throw new Error('No BFA seasons are currently available from Sleeper.');
+      seasonLoadIssues = [];
       progress = `Computing ${seasons.length} season(s) in parallel…`;
 
       // Parallel fetch across all seasons (huge speed boost vs sequential)
@@ -53,6 +57,9 @@
           return null;
         }))
       );
+      seasonLoadIssues = seasons
+        .filter((_, index) => !standingsResults[index])
+        .map((season) => String(season.season || season.league_id));
 
       progress = 'Aggregating…';
 
@@ -209,7 +216,11 @@
       for (const result of standingsResults) {
         if (!result) continue;
         const rmap = result.rosterMap || {}, collected = result.collectedMatchups || {};
-        const playoffStart = Number(result.playoffStart) || 19;
+        const playoffStartValue = Number(result.playoffStart);
+        const playoffStart = Number.isInteger(playoffStartValue) && playoffStartValue > 1
+          ? playoffStartValue
+          : getSeasonFormat(result.season)?.playoffStart;
+        if (!Number.isInteger(playoffStart)) continue;
         for (const wk of Object.keys(collected)) {
           const week = Number(wk);
           if (!Number.isFinite(week) || week < 1 || week >= playoffStart) continue;
@@ -243,7 +254,7 @@
   onMount(loadAll);
 </script>
 
-<div class="page wrap">
+<div class="page wrap page-records-team">
   <header class="page-head rise">
     <div class="eyebrow">All-Time · Team Records</div>
     <h1 class="page-title">Team Records</h1>
@@ -258,6 +269,11 @@
   {:else if error}
     <ErrorBoundary {error} onRetry={loadAll} context="team records" />
   {:else}
+    {#if seasonLoadIssues.length}
+      <div class="data-warning" role="status">
+        Some seasons could not be loaded ({seasonLoadIssues.join(', ')}). This record book currently includes {seasons.length - seasonLoadIssues.length} of {seasons.length} seasons.
+      </div>
+    {/if}
     <div class="margins-grid">
       <section class="block">
         <div class="block-head"><h2 class="block-title">Regular Season — Highest Team Scores</h2><span class="block-sub">Top 10 completed regular-season weeks</span></div>
@@ -356,7 +372,7 @@
         <div class="table-wrap">
           <table class="bfa-table career-totals-table">
             <colgroup><col style="width:27%" /><col style="width:7%" /><col style="width:7%" /><col style="width:8%" /><col style="width:8%" /><col style="width:8%" /><col style="width:10%" /><col style="width:10%" /><col style="width:8%" /><col style="width:7%" /></colgroup>
-            <thead><tr><th>Team</th><th class="col-num" title="All-time regular-season wins">W</th><th class="col-num" title="All-time regular-season losses">L</th><th class="col-num" title="All-time regular-season win percentage">Win %</th><th class="col-num" title="Best win streak ever, in any season">Best Streak</th><th class="col-num" title="Worst losing streak ever, in any season">Worst Streak</th><th class="col-num" title="All-time points scored">Points For</th><th class="col-num" title="All-time points allowed">Points Against</th><th class="col-num" title="Average points scored per game">PF / Game</th><th class="col-num" title="Number of seasons played">Seasons</th></tr></thead>
+            <thead><tr><th>Team</th><th class="col-num" title="All-time regular-season wins">W</th><th class="col-num" title="All-time regular-season losses">L</th><th class="col-num" title="All-time regular-season win percentage">Win %</th><th class="col-num" title="Best win streak ever, in any season">Best Streak</th><th class="col-num" title="Worst losing streak ever, in any season">Worst Streak</th><th class="col-num" title="All-time points scored">PF</th><th class="col-num" title="All-time points allowed">PA</th><th class="col-num" title="Average points scored per game">PF / Game</th><th class="col-num" title="Number of seasons played">Seasons</th></tr></thead>
             <tbody>
               {#each aggregatedRegular as row, idx (row.key)}
                 <tr>
@@ -396,7 +412,7 @@
       {#if aggregatedPlayoff.length}
         <div class="table-wrap">
           <table class="bfa-table">
-            <thead><tr><th>Team</th><th class="col-num" title="Total championships won">Titles</th><th class="col-num" title="Playoff wins all-time">W</th><th class="col-num" title="Playoff losses all-time">L</th><th class="col-num" title="Playoff win percentage">Win %</th><th class="col-num" title="Number of seasons with playoff games">Playoff Seasons</th><th class="col-num" title="Total playoff points scored">Playoff PF</th><th class="col-num" title="Total playoff points allowed">Playoff PA</th></tr></thead>
+            <thead><tr><th>Team</th><th class="col-num" title="Total championships won">Titles</th><th class="col-num" title="Playoff wins all-time">W</th><th class="col-num" title="Playoff losses all-time">L</th><th class="col-num" title="Playoff win percentage">Win %</th><th class="col-num" title="Number of seasons with playoff games">Playoff Yrs.</th><th class="col-num" title="Total playoff points scored">Playoff PF</th><th class="col-num" title="Total playoff points allowed">Playoff PA</th></tr></thead>
             <tbody>
               {#each aggregatedPlayoff as row, idx (row.key)}
                 <tr class:champion-row={(row.championships || 0) > 0}>
@@ -444,7 +460,7 @@
       {#if lowestWeeklyTotals.length}
         <div class="table-wrap low-weeks-wrap"><table class="bfa-table low-weeks-table">
           <colgroup><col class="lw-rank-col" /><col class="lw-team-col" /><col class="lw-count-col" /><col class="lw-weeks-col" /></colgroup>
-          <thead><tr><th>Rank</th><th>Team</th><th class="col-num">Weekly Lows</th><th>Weeks · Score</th></tr></thead>
+          <thead><tr><th>Rank</th><th>Team</th><th class="col-num">Weekly Lows</th><th title="Season, week, and score of each league low">Weeks · Score</th></tr></thead>
           <tbody>{#each lowestWeeklyTotals as row, i (row.key)}
             <tr>
               <td class="num lw-rank">{i + 1}</td>

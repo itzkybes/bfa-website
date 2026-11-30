@@ -10,6 +10,7 @@
 
   let loading = true;
   let error = null;
+  let seasonLoadIssues = [];
   let seasonsResults = [];
   let allTimeBestByTeam = [];
   let allTimeScoringByTeam = [];
@@ -34,6 +35,8 @@
     loading = true; error = null;
     try {
       const { seasons: chain } = await getSeasonsChain(BASE_LEAGUE_ID);
+      if (!Array.isArray(chain) || chain.length === 0) throw new Error('No BFA seasons are currently available from Sleeper.');
+      seasonLoadIssues = [];
       const active = pickActiveLeague(chain);
       const latest = active || (chain.length ? chain[chain.length - 1] : null);
 
@@ -67,6 +70,7 @@
 
       // For each season, compute standings (which already collects matchups) then derive MVPs
       const allResults = await Promise.all(chain.map(async (s) => {
+        try {
         const standings = await computeStandingsForLeague(s.league_id);
         const playoffStart = standings.playoffStart;
         const playoffEnd = standings.playoffEnd;
@@ -139,10 +143,15 @@
           playoffByPlayer,
           regularByPlayer
         };
+        } catch (seasonError) {
+          console.warn('[PlayerRecords] season unavailable', s.season, seasonError);
+          return { unavailableSeason: String(s.season || s.league_id) };
+        }
       }));
 
       playersMap = await playersPromise;
-      seasonsResults = allResults;
+      seasonLoadIssues = allResults.filter((row) => row?.unavailableSeason).map((row) => row.unavailableSeason);
+      seasonsResults = allResults.filter((row) => row && !row.unavailableSeason);
       // resolve player names now that playersMap is loaded, and overlay each
       // per-season MVP's roster_meta with the manager's CURRENT meta so the
       // tinted MVP cards always pick up today's franchise logo color (and
@@ -316,7 +325,7 @@
   onMount(loadAll);
 </script>
 
-<div class="page wrap">
+<div class="page wrap page-records-player">
   <header class="page-head rise">
     <div class="head-row">
       <div>
@@ -332,12 +341,17 @@
   {:else if error}
     <ErrorBoundary {error} onRetry={loadAll} context="player records" />
   {:else}
+    {#if seasonLoadIssues.length}
+      <div class="data-warning" role="status">
+        Some seasons could not be loaded ({seasonLoadIssues.join(', ')}). Player records below include only the seasons that loaded successfully.
+      </div>
+    {/if}
     <section class="block" data-testid="season-mvps">
       <SectionHeader compact title="Season MVPs" description="Newest season first · regular season, playoffs, and finals" />
       {#if seasonMvpRows.length}
         <div class="table-wrap">
           <table class="bfa-table season-mvp-table">
-            <thead><tr><th>Season</th><th>Regular Season MVP</th><th>Playoffs MVP</th><th>Finals MVP</th></tr></thead>
+            <thead><tr><th>Season</th><th title="Regular Season Most Valuable Player">Regular MVP</th><th>Playoffs MVP</th><th>Finals MVP</th></tr></thead>
             <tbody>
               {#each seasonMvpRows as row (row.leagueId)}
                 <tr>
@@ -377,7 +391,7 @@
                 <th class="col-num">Regular MVP</th>
                 <th class="col-num">Playoffs MVP</th>
                 <th class="col-num">Finals MVP</th>
-                <th>Most Recent Team</th>
+                <th title="Most recently represented franchise">Latest Team</th>
               </tr>
             </thead>
             <tbody>
@@ -423,7 +437,7 @@
             <thead>
               <tr>
                 <th>Team</th>
-                <th>Best · Regular Season</th>
+                <th title="Best Regular Season single-season scoring total">Best · Regular</th>
                 <th class="col-num" title="Regular-season points scored that year">Reg. Season PTS</th>
                 <th>Best · Playoffs</th>
                 <th class="col-num" title="Playoff points scored that year">Playoff PTS</th>
@@ -481,7 +495,7 @@
       {#if allTimeScoringByTeam.length}
         <div class="table-wrap">
           <table class="bfa-table">
-            <thead><tr><th>Team</th><th>Regular Season Leader</th><th class="col-num">Regular Season PTS</th><th>Playoffs Leader</th><th class="col-num">Playoffs PTS</th></tr></thead>
+            <thead><tr><th>Team</th><th title="Regular Season scoring leader">Reg. Leader</th><th class="col-num">Reg. PTS</th><th>Playoffs Leader</th><th class="col-num">Playoffs PTS</th></tr></thead>
             <tbody>
               {#each allTimeScoringByTeam as row (row.key)}
                 <tr>

@@ -8,6 +8,7 @@
 // for a static deploy as it does for a dev box.
 
 import { fetchWithCache } from './cache.js';
+import { getSeasonFormat } from '../compute/seasonFormat.js';
 
 const BASE = 'https://api.sleeper.app/v1';
 const SLEEPER_CDN = 'https://sleepercdn.com';
@@ -247,106 +248,122 @@ export async function getSeasonsChain(baseLeagueId, maxSteps = 50) {
   }
   if (!mainLeague) return { seasons, prevChain };
 
+  const anchorId = String(mainLeague.league_id || baseLeagueId);
+  const seenLeagueIds = new Set([anchorId]);
   seasons.push({
-    league_id: String(mainLeague.league_id || baseLeagueId),
+    league_id: anchorId,
     season: mainLeague.season || null,
     name: mainLeague.name || null,
     status: mainLeague.status || null,
   });
-  prevChain.push(String(mainLeague.league_id || baseLeagueId));
+  prevChain.push(anchorId);
 
-  // -- Backwards walk via previous_league_id ---------------------------------
+  // Walk backwards using Sleeper's explicit previous_league_id chain.
   let curr = mainLeague.previous_league_id ? String(mainLeague.previous_league_id) : null;
   let steps = 0;
-  while (curr && steps < maxSteps) {
+  while (curr && steps < maxSteps && !seenLeagueIds.has(curr)) {
     steps++;
     try {
       const prev = await getLeague(curr);
       if (!prev) break;
+      const previousId = String(prev.league_id || curr);
+      if (seenLeagueIds.has(previousId)) break;
+      seenLeagueIds.add(previousId);
       seasons.push({
-        league_id: String(prev.league_id || curr),
+        league_id: previousId,
         season: prev.season || null,
         name: prev.name || null,
         status: prev.status || null,
       });
-      prevChain.push(String(prev.league_id || curr));
+      prevChain.push(previousId);
       curr = prev.previous_league_id ? String(prev.previous_league_id) : null;
     } catch (e) {
       break;
     }
   }
 
-  // -- Forwards walk via user-leagues lookup --------------------------------
-  // Grab a few seed user_ids from the anchor league. We try more than one in
-  // case any single user has left the league since.
+  // Discover newly activated seasons through users in the most recent linked
+  // league. Query the user-league endpoint year by year until Sleeper has no
+  // league linked to the current tail. This follows the ID chain indefinitely
+  // (bounded only by maxSteps), rather than maintaining a hard-coded list of
+  // future years or expecting a manual site update.
   let seedUserIds = [];
   try {
-    const anchorUsers = await getUsers(String(mainLeague.league_id || baseLeagueId));
+    const anchorUsers = await getUsers(anchorId);
     if (Array.isArray(anchorUsers)) {
-      seedUserIds = anchorUsers
-        .map((u) => u && (u.user_id || u.id || u.userId))
+      seedUserIds = [...new Set(anchorUsers
+        .map((user) => user && (user.user_id || user.id || user.userId))
         .filter(Boolean)
-        .map(String)
-        .slice(0, 4);
+        .map(String))];
     }
   } catch (e) {
-    /* swallow — backwards-only chain is still valid */
+    // The backwards-only season history is still usable.
   }
 
   if (seedUserIds.length > 0) {
-    const anchorSeasonNum = Number(mainLeague.season);
-    // If the anchor league has no season, fall back to the current calendar
-    // year. Sleeper marks NBA seasons by the year the playoffs end in (so the
-    // 2025/26 season is `season: "2026"`).
-    const startYear =
-      !isNaN(anchorSeasonNum) && anchorSeasonNum > 0
-        ? anchorSeasonNum
-        : new Date().getUTCFullYear();
-    const maxYear = Math.max(startYear, new Date().getUTCFullYear()) + 5;
+    const anchorSeason = Number(mainLeague.season);
+    let year = Number.isInteger(anchorSeason) && anchorSeason > 0
+      ? anchorSeason + 1
+      : new Date().getUTCFullYear() + 1;
+    let latestId = anchorId;
 
-    let latestId = String(mainLeague.league_id || baseLeagueId);
-    let forwardSteps = 0;
-    for (let yr = startYear + 1; yr <= maxYear && forwardSteps < maxSteps; yr++) {
-      forwardSteps++;
-      // Probe each seed user in parallel; the first one with a matching
-      // league wins.
+    for (let forwardStep = 0; forwardStep < maxSteps; forwardStep++, year++) {
       const lists = await Promise.all(
-        seedUserIds.map((uid) => getUserLeaguesForSeason(uid, String(yr)))
+        seedUserIds.map((userId) => getUserLeaguesForSeason(userId, String(year)))
       );
-      const flat = [];
-      const seen = new Set();
+      const leaguesById = new Map();
       for (const list of lists) {
-        for (const lg of list || []) {
-          if (!lg || !lg.league_id) continue;
-          const id = String(lg.league_id);
-          if (seen.has(id)) continue;
-          seen.add(id);
-          flat.push(lg);
+        for (const league of list || []) {
+          if (!league?.league_id) continue;
+          const id = String(league.league_id);
+          if (!leaguesById.has(id)) leaguesById.set(id, league);
         }
       }
-      const next = flat.find((lg) => String(lg.previous_league_id || '') === latestId);
+
+      const next = [...leaguesById.values()].find((league) =>
+        String(league.previous_league_id || '') === latestId
+      );
+      // There is no activated next season yet. Stop here; the next call will
+      // probe this year again after Sleeper creates and links the league.
       if (!next) break;
 
+      const nextId = String(next.league_id);
+      if (seenLeagueIds.has(nextId)) break;
+      seenLeagueIds.add(nextId);
       seasons.push({
-        league_id: String(next.league_id),
-        season: next.season || String(yr),
+        league_id: nextId,
+        season: next.season || String(year),
         name: next.name || null,
         status: next.status || null,
       });
-      prevChain.push(String(next.league_id));
-      latestId = String(next.league_id);
+      prevChain.push(nextId);
+      latestId = nextId;
+
+      // Add owners from each newly activated league so future links still
+      // resolve if the original anchor owners have left the league.
+      try {
+        const nextUsers = await getUsers(nextId);
+        for (const user of Array.isArray(nextUsers) ? nextUsers : []) {
+          const userId = user && (user.user_id || user.id || user.userId);
+          if (userId != null && !seedUserIds.includes(String(userId))) {
+            seedUserIds.push(String(userId));
+          }
+        }
+      } catch (e) {
+        // Existing seed users remain available for the next year probe.
+      }
     }
   }
 
-  // Sort old → new so callers can `.slice(-1)` for "current season".
+  // Sort old → new so dropdowns and all-time aggregations stay chronological.
   seasons.sort((a, b) => {
     if (a.season == null && b.season == null) return 0;
     if (a.season == null) return 1;
     if (b.season == null) return -1;
-    const na = Number(a.season),
-      nb = Number(b.season);
-    if (!isNaN(na) && !isNaN(nb)) return na - nb;
-    return a.season < b.season ? -1 : a.season > b.season ? 1 : 0;
+    const first = Number(a.season);
+    const second = Number(b.season);
+    if (Number.isFinite(first) && Number.isFinite(second)) return first - second;
+    return String(a.season).localeCompare(String(b.season));
   });
 
   return { seasons, prevChain };
@@ -381,34 +398,45 @@ export function pickActiveLeague(chain) {
 /**
  * Find the most recent fantasy week with non-trivial scoring for a given
  * league. We first read `settings.last_scored_leg` from league metadata
- * (Sleeper's own canonical answer to "which week was last scored"), and
- * fall back to walking weeks 25 → 1 finding the first week whose average
- * points across all entries exceeds `minAvg` (a heuristic to skip empty
- * future weeks and consolation-bracket dust).
+ * (Sleeper's own canonical answer to "which week was last scored"), then
+ * fall back to scanning backward from the configured season end (or the
+ * live league leg when no BFA season format is available).
  *
  * Returns `{ week, avgPoints }` or `null` if nothing matches.
  */
-export async function getCurrentWeekForLeague(leagueId, { maxWeek = 25, minAvg = 20 } = {}) {
-  // Prefer Sleeper's own `last_scored_leg` (it's the championship week for
-  // completed leagues, and the most-recent completed week for in-season ones).
+export async function getCurrentWeekForLeague(leagueId, { maxWeek = null, minAvg = 20 } = {}) {
+  let meta = null;
   try {
-    const meta = await getLeague(leagueId);
-    const last = meta?.settings?.last_scored_leg;
-    const lastNum = Number(last);
-    if (last != null && !isNaN(lastNum) && lastNum > 0) {
-      const m = await getMatchupsForWeek(leagueId, lastNum).catch(() => null);
-      if (Array.isArray(m) && m.length > 0) {
-        let total = 0;
-        for (const e of m) total += Number(e?.points ?? 0) || 0;
-        const avg = total / m.length;
-        if (avg >= minAvg) return { week: lastNum, avgPoints: avg };
-      }
-    }
+    meta = await getLeague(leagueId);
   } catch (e) {
-    /* fall through to scan */
+    /* Fall back to an explicit maxWeek or a one-week probe. */
   }
 
-  for (let wk = maxWeek; wk >= 1; wk--) {
+  const seasonFormat = getSeasonFormat(meta?.season, meta?.settings, meta);
+  const configuredStart = Number(meta?.settings?.playoff_week_start);
+  const lastScored = Number(meta?.settings?.last_scored_leg);
+  const currentLeg = Number(meta?.settings?.leg);
+  const requestedMax = Number(maxWeek);
+  const maxWeekToScan = Number.isInteger(requestedMax) && requestedMax > 0
+    ? requestedMax
+    : seasonFormat?.playoffEnd ??
+      (Number.isInteger(configuredStart) && configuredStart > 1
+        ? configuredStart + 2
+        : (lastScored > 0 ? lastScored : currentLeg > 0 ? currentLeg : 1));
+
+  // Prefer Sleeper's own last_scored_leg when its matchup payload is available.
+  const lastNum = Number(meta?.settings?.last_scored_leg);
+  if (lastNum > 0 && lastNum <= maxWeekToScan) {
+    const m = await getMatchupsForWeek(leagueId, lastNum).catch(() => null);
+    if (Array.isArray(m) && m.length > 0) {
+      let total = 0;
+      for (const e of m) total += Number(e?.points ?? 0) || 0;
+      const avg = total / m.length;
+      if (avg >= minAvg) return { week: lastNum, avgPoints: avg };
+    }
+  }
+
+  for (let wk = maxWeekToScan; wk >= 1; wk--) {
     const m = await getMatchupsForWeek(leagueId, wk).catch(() => null);
     if (!Array.isArray(m) || m.length === 0) continue;
     let total = 0,
@@ -425,6 +453,30 @@ export async function getCurrentWeekForLeague(leagueId, { maxWeek = 25, minAvg =
 }
 
 // ─── Transactions / Trades ──────────────────────────────────────────────
+
+/** Resolve the season's actual final fantasy week instead of assuming 25. */
+async function resolveTransactionWeekEnd(leagueId, requestedWeekTo = null) {
+  const requested = Number(requestedWeekTo);
+  if (Number.isInteger(requested) && requested > 0) return requested;
+
+  try {
+    const league = await getLeague(leagueId);
+    const format = getSeasonFormat(league?.season, league?.settings, league);
+    if (Number.isInteger(format?.playoffEnd) && format.playoffEnd > 0) return format.playoffEnd;
+
+    const playoffStart = Number(league?.settings?.playoff_week_start);
+    if (Number.isInteger(playoffStart) && playoffStart > 1) return playoffStart + 2;
+
+    const lastScored = Number(league?.settings?.last_scored_leg);
+    const currentLeg = Number(league?.settings?.leg);
+    if (lastScored > 0) return lastScored;
+    if (currentLeg > 0) return currentLeg;
+  } catch (e) {
+    console.warn('[Transactions] unable to resolve season week range', e);
+  }
+
+  return 1;
+}
 
 /**
  * Fetch transactions (trades + waivers + free agent moves) for one round
@@ -450,12 +502,15 @@ export async function getTransactionsForWeek(leagueId, week, ttl = CACHE_60_SEC)
  */
 export async function getRecentTransactions(
   leagueId,
-  { weekFrom = 1, weekTo = 25, limit = 18, onProgress } = {}
+  { weekFrom = 1, weekTo = null, limit = 18, onProgress } = {}
 ) {
   // Scan newest weeks first so the newest activity can be rendered before
-  // older weeks have finished loading.
+  // older weeks have finished loading. The upper bound follows the selected
+  // league's own season format unless a caller explicitly supplies one.
+  const resolvedWeekTo = await resolveTransactionWeekEnd(leagueId, weekTo);
+  const firstWeek = Math.max(1, Number.isInteger(Number(weekFrom)) ? Number(weekFrom) : 1);
   const weeks = [];
-  for (let week = weekTo; week >= weekFrom; week--) weeks.push(week);
+  for (let week = resolvedWeekTo; week >= firstWeek; week--) weeks.push(week);
 
   const byType = new Map();
   const batchSize = 4;
@@ -492,7 +547,7 @@ export async function getRecentTransactions(
     }
 
     // Allow the home page to show discovered transactions as each small
-    // batch completes instead of waiting for all 25 week endpoints.
+    // batch completes instead of waiting for every week endpoint.
     if (typeof onProgress === 'function') {
       try { onProgress(buildRecent()); }
       catch (error) { console.warn('[Transactions] progress callback failed:', error); }
@@ -503,9 +558,11 @@ export async function getRecentTransactions(
 }
 
 /** Backwards-compatible trade-only helper for existing callers. */
-export async function getRecentTrades(leagueId, { weekFrom = 1, weekTo = 25, limit = 20 } = {}) {
+export async function getRecentTrades(leagueId, { weekFrom = 1, weekTo = null, limit = 20 } = {}) {
+  const resolvedWeekTo = await resolveTransactionWeekEnd(leagueId, weekTo);
+  const firstWeek = Math.max(1, Number.isInteger(Number(weekFrom)) ? Number(weekFrom) : 1);
   const weeks = [];
-  for (let week = weekFrom; week <= weekTo; week++) weeks.push(week);
+  for (let week = firstWeek; week <= resolvedWeekTo; week++) weeks.push(week);
   const lists = await Promise.all(weeks.map((week) => getTransactionsForWeek(leagueId, week)));
   const trades = [];
   for (let i = 0; i < lists.length; i++) {
