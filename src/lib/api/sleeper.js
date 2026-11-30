@@ -396,7 +396,7 @@ export async function getCurrentWeekForLeague(leagueId, { maxWeek = null, minAvg
     /* Fall back to an explicit maxWeek or a one-week probe. */
   }
 
-  const seasonFormat = getSeasonFormat(meta?.season, meta?.settings);
+  const seasonFormat = getSeasonFormat(meta?.season, meta?.settings, meta);
   const configuredStart = Number(meta?.settings?.playoff_week_start);
   const lastScored = Number(meta?.settings?.last_scored_leg);
   const currentLeg = Number(meta?.settings?.leg);
