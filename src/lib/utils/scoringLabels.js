@@ -30,12 +30,38 @@ export const GROUP_LABELS = {
   other: 'Other',
 };
 
+/**
+ * Canonical BFA scoring values displayed on the Rules page.
+ * These are documentation values; the live league's scoring engine remains
+ * configured in Sleeper.
+ */
+export const BFA_SCORING_RULES = [
+  { key: 'pts', value: 0.7 },
+  { key: 'reb', value: 1 },
+  { key: 'ast', value: 1 },
+  { key: 'stl', value: 2 },
+  { key: 'blk', value: 2 },
+  { key: 'to', value: -1.5 },
+  { key: 'dd', value: 2 },
+  { key: 'td', value: 3 },
+  { key: 'tf', value: 0.69 },
+  { key: 'ff', value: -1 },
+  { key: 'pf', value: -0.25 },
+  { key: 'fgm', value: 0.25 },
+  { key: 'ftmi', value: -0.05 },
+  { key: 'tpm', value: 0.5 },
+  { key: 'bonus_pt_40p', value: 2 },
+  { key: 'bonus_pt_50p', value: 3 },
+  { key: 'bonus_ast_14p', value: 4 },
+  { key: 'bonus_reb_20p', value: 4 }
+];
+
 // ─── internals ──────────────────────────────────────────────────────────
 
 const LABELS = {
   // Basics
   pts: 'Points Scored',
-  reb: 'Rebound (Total)',
+  reb: 'Rebound',
   oreb: 'Offensive Rebound',
   dreb: 'Defensive Rebound',
   ast: 'Assist',
@@ -63,6 +89,7 @@ const LABELS = {
   bonus_pt_40p: '40+ Point Game',
   bonus_pt_50p: '50+ Point Game',
   bonus_reb_20p: '20+ Rebound Game',
+  bonus_ast_14p: '14+ Assist Game',
   bonus_ast_15p: '15+ Assist Game',
   bonus_blk_10p: '10+ Block Game',
   bonus_stl_10p: '10+ Steal Game',
