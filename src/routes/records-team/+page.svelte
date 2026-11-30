@@ -4,6 +4,7 @@
   import { getSeasonsChain, BASE_LEAGUE_ID } from '$lib/api';
   import { computeStandingsForLeague } from '$lib/compute';
   import { buildLeagueRecordBook } from '$lib/compute/leagueRecords';
+  import { getSeasonFormat } from '$lib/compute/seasonFormat';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
   import { avatarOrPlaceholder } from '$lib/utils/format';
@@ -209,7 +210,11 @@
       for (const result of standingsResults) {
         if (!result) continue;
         const rmap = result.rosterMap || {}, collected = result.collectedMatchups || {};
-        const playoffStart = Number(result.playoffStart) || 19;
+        const playoffStartValue = Number(result.playoffStart);
+        const playoffStart = Number.isInteger(playoffStartValue) && playoffStartValue > 1
+          ? playoffStartValue
+          : getSeasonFormat(result.season)?.playoffStart;
+        if (!Number.isInteger(playoffStart)) continue;
         for (const wk of Object.keys(collected)) {
           const week = Number(wk);
           if (!Number.isFinite(week) || week < 1 || week >= playoffStart) continue;
