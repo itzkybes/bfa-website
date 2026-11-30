@@ -495,7 +495,7 @@
       {#if allTimeScoringByTeam.length}
         <div class="table-wrap">
           <table class="bfa-table">
-            <thead><tr><th>Team</th><th title="Regular Season scoring leader">Reg. Leader</th><th class="col-num">Regular Season PTS</th><th>Playoffs Leader</th><th class="col-num">Playoffs PTS</th></tr></thead>
+            <thead><tr><th>Team</th><th title="Regular Season scoring leader">Reg. Leader</th><th class="col-num">Reg. PTS</th><th>Playoffs Leader</th><th class="col-num">Playoffs PTS</th></tr></thead>
             <tbody>
               {#each allTimeScoringByTeam as row (row.key)}
                 <tr>
