@@ -4,6 +4,8 @@
  * custom_points / points. Player starter points are never added into team
  * totals. Playoff weekly records use only the seeded championship field.
  */
+import { getSeasonFormat } from './seasonFormat.js';
+
 function readTeamScore(entry) {
   if (!entry || typeof entry !== 'object') return null;
   for (const key of ['__final_score', 'custom_points', 'points']) {
@@ -90,9 +92,18 @@ export function buildLeagueRecordBook(seasonResults) {
     if (!result) continue;
     const season = String(result.season ?? result.leagueSeason ?? '—');
     const rosterMap = result.rosterMap || {};
-    const playoffStart = Number(result.playoffStart) || 19;
-    const playoffEnd = Number(result.playoffEnd) || playoffStart + 2;
-    const isRegularComplete = completedRegularSeason(result, playoffStart);
+    const format = getSeasonFormat(season);
+    const resultPlayoffStart = Number(result.playoffStart);
+    const resultPlayoffEnd = Number(result.playoffEnd);
+    const playoffStart = Number.isInteger(resultPlayoffStart) && resultPlayoffStart > 1
+      ? resultPlayoffStart
+      : format?.playoffStart;
+    const playoffEnd = Number.isInteger(resultPlayoffEnd) && resultPlayoffEnd >= playoffStart
+      ? resultPlayoffEnd
+      : format?.playoffEnd;
+    const isRegularComplete = Number.isInteger(playoffStart)
+      ? completedRegularSeason(result, playoffStart)
+      : result?.seasonStatus === 'complete';
 
     if (isRegularComplete) {
       for (const row of result.regularStandings || []) {
@@ -126,6 +137,11 @@ export function buildLeagueRecordBook(seasonResults) {
         avatar: meta.team_avatar || meta.owner_avatar || null,
       });
     }
+
+    // Completed W-L / PF totals and titles above remain usable even if a
+    // custom season has no known playoff boundary. Weekly phase-specific
+    // records must be skipped rather than classified against a guessed week.
+    if (!Number.isInteger(playoffStart) || !Number.isInteger(playoffEnd) || playoffEnd < playoffStart) continue;
 
     const regular = { scores: regularScores, margins: regularMargins, combined: regularCombined };
     for (const [weekKey, entries] of Object.entries(result.collectedMatchups || {})) {
