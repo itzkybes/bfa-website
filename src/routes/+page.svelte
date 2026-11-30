@@ -18,6 +18,8 @@
   const leagueOverride = (urlParams && urlParams.get('league')) || import.meta.env.VITE_LEAGUE_ID || null;
   let leagueId = leagueOverride || BASE_LEAGUE_ID;
   let seasonLabel = '';
+  let transactionWeekEnd = null;
+  let transactionsError = null;
   let recentTransactions = [];
   let transactionsLoading = true;
   let transactionsUpdating = false;
@@ -160,9 +162,9 @@
       // Transaction endpoints are week-scoped. Use this season's configured
       // playoff end rather than a fixed scan limit so future season lengths
       // and historic formats are handled consistently.
-      const transactionSeasonFormat = getSeasonFormat(seasonLabel, leagueMeta?.settings);
+      const transactionSeasonFormat = getSeasonFormat(seasonLabel, leagueMeta?.settings, leagueMeta);
       const configuredPlayoffStart = Number(leagueMeta?.settings?.playoff_week_start);
-      const transactionWeekEnd = transactionSeasonFormat?.playoffEnd ??
+      transactionWeekEnd = transactionSeasonFormat?.playoffEnd ??
         (Number.isInteger(configuredPlayoffStart) && configuredPlayoffStart > 1
           ? configuredPlayoffStart + 2
           : Number(leagueMeta?.settings?.last_scored_leg || leagueMeta?.settings?.leg || 1));
@@ -198,6 +200,7 @@
 
   async function loadRecentTransactions() {
     transactionsLoading = true;
+    transactionsError = null;
     try {
       const rosterMapPromise = getRosterMapWithOwners(leagueId)
         .catch(() => ({}))
@@ -233,6 +236,9 @@
       recentTransactions = rawRecentTransactions.map((transaction) =>
         enrichTransaction(transaction, rosterMap, playersMap)
       );
+    } catch (activityError) {
+      transactionsError = activityError;
+      throw activityError;
     } finally {
       transactionsLoading = false;
       transactionsUpdating = false;
@@ -430,6 +436,8 @@
 
   {#if transactionsLoading}
     <SkeletonLoader variant="row" count={3} />
+  {:else if transactionsError}
+    <ErrorBoundary error={transactionsError} onRetry={loadRecentTransactions} context="recent transactions" />
   {:else if !recentTransactions.length}
     <div class="empty-card" data-testid="transactions-empty">No completed transactions yet.</div>
   {:else if !visibleTransactions.length}
