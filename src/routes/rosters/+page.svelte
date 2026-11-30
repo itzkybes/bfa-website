@@ -11,6 +11,7 @@
 
   let loading = true;
   let error = null;
+  let seasonLoadIssues = [];
   let leagueName = null;
   let season = null;
   let rosters = [];                 // [{ rosterId, team_name, ... }] sorted A→Z
@@ -197,8 +198,14 @@
         getLeague(current.league_id).catch(() => null),
         getRosterMapWithOwners(current.league_id),
         getPlayersNba(),
-        Promise.all(seasons.map((s) => computeStandingsForLeague(s.league_id).catch(() => null)))
+        Promise.all(seasons.map((s) => computeStandingsForLeague(s.league_id).catch((seasonError) => {
+          console.warn('[OwnerHub] historical season unavailable', s.season, seasonError);
+          return null;
+        })))
       ]);
+      seasonLoadIssues = seasons
+        .filter((_, index) => !allSeasonResults[index])
+        .map((seasonEntry) => String(seasonEntry.season || seasonEntry.league_id));
 
       // Read the starter slots from this season's live league configuration.
       // Future roster changes (new UTIL/position slots or league-size changes)
@@ -309,6 +316,11 @@
   {:else if !selectedRoster}
     <div class="empty-card" data-testid="rosters-empty">No rosters available.</div>
   {:else}
+    {#if seasonLoadIssues.length}
+      <div class="data-warning" role="status">
+        Career records are missing {seasonLoadIssues.length} season(s): {seasonLoadIssues.join(', ')}. Current roster and lineup data are still available.
+      </div>
+    {/if}
     {@const roster = selectedRoster}
     <article class="team-card rise" data-testid={`team-card-${roster.rosterId}`}>
       <div class="team-head">
