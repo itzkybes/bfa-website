@@ -460,7 +460,7 @@
       {#if lowestWeeklyTotals.length}
         <div class="table-wrap low-weeks-wrap"><table class="bfa-table low-weeks-table">
           <colgroup><col class="lw-rank-col" /><col class="lw-team-col" /><col class="lw-count-col" /><col class="lw-weeks-col" /></colgroup>
-          <thead><tr><th>Rank</th><th>Team</th><th class="col-num">Weekly Lows</th><th>Weeks · Score</th></tr></thead>
+          <thead><tr><th>Rank</th><th>Team</th><th class="col-num">Weekly Lows</th><th title="Season, week, and score of each league low">Weeks · Score</th></tr></thead>
           <tbody>{#each lowestWeeklyTotals as row, i (row.key)}
             <tr>
               <td class="num lw-rank">{i + 1}</td>
