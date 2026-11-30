@@ -343,7 +343,18 @@
 
   function onWeekChange(e) {
     const requestedWeek = Number(e.target.value);
-    if (!Number.isInteger(requestedWeek) || requestedWeek < 1 || !Number.isInteger(playoffEnd) || requestedWeek > playoffE  onMount(async () => {
+    if (
+      !Number.isInteger(requestedWeek) ||
+      requestedWeek < 1 ||
+      !Number.isInteger(playoffEnd) ||
+      requestedWeek > playoffEnd
+    ) return;
+    selectedWeek = requestedWeek;
+    goto(`?season=${encodeURIComponent(selectedSeason)}&week=${selectedWeek}`, { replaceState: true });
+    loadMatchups();
+  }
+
+  onMount(async () => {
     try {
       await loadSeasons();
     } catch (loadError) {
@@ -356,7 +367,7 @@
     await loadMatchups({ isInitial: true });
     playersMap = await playersPromise;
     prefetchSeason(selectedLeagueId, playoffStart);
-  });;
+  });
 </script>
 
 <div class="page wrap">
