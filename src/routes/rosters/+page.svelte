@@ -42,8 +42,10 @@
     const x = rawRoster || {};
     if (Array.isArray(x.starters) && x.starters.length) return x.starters;
     if (Array.isArray(x.starting_lineup) && x.starting_lineup.length) return x.starting_lineup;
-    const players = x.players || [];
-    return Array.isArray(players) ? players.slice(0, 9) : [];
+    const players = Array.isArray(x.players) ? x.players : [];
+    // If Sleeper omits an explicit lineup array, derive the starter count from
+    // this season's roster configuration instead of assuming nine slots.
+    return starterSlots.length ? players.slice(0, starterSlots.length) : [];
   }
 
   function getBench(rawRoster) {
@@ -217,7 +219,13 @@
         : [];
       const fallbackStarterCount = Math.max(
         0,
-        ...Object.values(rosterMap || {}).map((meta) => getStarters(meta?.roster_raw).length)
+        ...Object.values(rosterMap || {}).map((meta) => {
+          const raw = meta?.roster_raw || {};
+          const explicit = Array.isArray(raw.starters) ? raw.starters
+            : Array.isArray(raw.starting_lineup) ? raw.starting_lineup
+              : [];
+          return explicit.length;
+        })
       );
       starterSlots = configuredStarterSlots.length
         ? configuredStarterSlots
