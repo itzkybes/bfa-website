@@ -108,16 +108,15 @@ The Rules page displays the official BFA fantasy-points values below. Positive v
 
 BFA is a dynasty/keeper hybrid. The league operates as a dynasty league, with a keeper draft held every three years. At each keeper draft, every team keeps five players plus one eligible rookie who was drafted in the league since the previous keeper draft.
 
-**Example three-year cycle (assuming a keeper draft takes place in 2026):**
+**Example three-year cycle (2022 is the first keeper draft):**
 
 | Year | Format |
 | --- | --- |
-| 2026 | Keeper draft establishes the new three-year cycle. |
-| 2027 | Dynasty season; teams continue building their rosters. |
-| 2028 | Dynasty season; teams continue building their rosters. |
-| 2029 | Next keeper draft. Each team keeps five players plus one eligible rookie drafted during the 2026–2028 cycle. |
-| 2030–2031 | Dynasty seasons in the next cycle. |
-| 2032 | Next three-year keeper draft; the rookie exception is based on players drafted during 2029–2031. |
+| 2022 | First keeper draft; establishes the starting point for this example cycle. |
+| 2023–2024 | Dynasty seasons; teams build and maintain their rosters. |
+| 2025 | Next keeper draft. Each team keeps five players plus one eligible rookie drafted during 2022–2024. |
+| 2026–2027 | Dynasty seasons; teams build and maintain their rosters. |
+| 2028 | Next keeper draft. Each team keeps five players plus one eligible rookie drafted during 2025–2027. |
 
 Drafts are conducted asynchronously through Sleeper, with a 24-hour timer for each pick.
 
