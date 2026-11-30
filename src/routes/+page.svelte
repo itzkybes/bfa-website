@@ -164,10 +164,15 @@
       // and historic formats are handled consistently.
       const transactionSeasonFormat = getSeasonFormat(seasonLabel, leagueMeta?.settings, leagueMeta);
       const configuredPlayoffStart = Number(leagueMeta?.settings?.playoff_week_start);
-      transactionWeekEnd = transactionSeasonFormat?.playoffEnd ??
-        (Number.isInteger(configuredPlayoffStart) && configuredPlayoffStart > 1
+      const fallbackTransactionWeekEnd =
+        Number.isInteger(configuredPlayoffStart) && configuredPlayoffStart > 1
           ? configuredPlayoffStart + 2
-          : Number(leagueMeta?.settings?.last_scored_leg || leagueMeta?.settings?.leg || 1));
+          : Number(leagueMeta?.settings?.last_scored_leg) > 0
+            ? Number(leagueMeta.settings.last_scored_leg)
+            : Number(leagueMeta?.settings?.leg) > 0
+              ? Number(leagueMeta.settings.leg)
+              : null;
+      transactionWeekEnd = transactionSeasonFormat?.playoffEnd ?? fallbackTransactionWeekEnd;
       rosters = _rosters;
       users = _users;
       await pickRandoPlayer();
@@ -216,7 +221,7 @@
       const [transactions, rmap] = await Promise.all([
         getRecentTransactions(leagueId, {
           weekFrom: 1,
-          weekTo: Math.max(1, Number(transactionWeekEnd) || 1),
+          weekTo: transactionWeekEnd,
           limit: 18,
           onProgress: (partialTransactions) => {
             rawRecentTransactions = partialTransactions;
