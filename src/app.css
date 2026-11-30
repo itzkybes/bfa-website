@@ -1741,3 +1741,47 @@ main#content .data-warning {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+
+/* Resolve dense table headers without allowing labels to collide. */
+main#content .page.wrap {
+  max-width: 1320px;
+}
+
+main#content .page.wrap.page-records-team {
+  max-width: 1640px;
+}
+
+main#content .page.wrap.page-records-player {
+  max-width: 1480px;
+}
+
+@media (min-width: 981px) {
+  main#content .table-wrap .bfa-table {
+    width: 100%;
+    min-width: 0;
+    table-layout: auto;
+  }
+
+  main#content .bfa-table thead th {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+    font-size: .6rem;
+    letter-spacing: .03em;
+    line-height: 1.2;
+    padding-inline: .55rem;
+    vertical-align: bottom;
+  }
+}
+
+@media (max-width: 980px) {
+  main#content .bfa-table thead th {
+    white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+    line-height: 1.2;
+    padding-inline: .45rem;
+  }
+}
