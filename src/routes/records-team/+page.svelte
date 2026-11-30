@@ -12,6 +12,7 @@
   let loading = true;
   let progress = '';
   let error = null;
+  let seasonLoadIssues = [];
   let aggregatedRegular = [];
   let aggregatedPlayoff = [];
   let singleSeasonWins = [];
@@ -45,6 +46,8 @@
     loading = true; progress = 'Fetching season chain…'; error = null;
     try {
       const { seasons } = await getSeasonsChain(BASE_LEAGUE_ID);
+      if (!Array.isArray(seasons) || seasons.length === 0) throw new Error('No BFA seasons are currently available from Sleeper.');
+      seasonLoadIssues = [];
       progress = `Computing ${seasons.length} season(s) in parallel…`;
 
       // Parallel fetch across all seasons (huge speed boost vs sequential)
@@ -54,6 +57,9 @@
           return null;
         }))
       );
+      seasonLoadIssues = seasons
+        .filter((_, index) => !standingsResults[index])
+        .map((season) => String(season.season || season.league_id));
 
       progress = 'Aggregating…';
 
@@ -263,6 +269,11 @@
   {:else if error}
     <ErrorBoundary {error} onRetry={loadAll} context="team records" />
   {:else}
+    {#if seasonLoadIssues.length}
+      <div class="data-warning" role="status">
+        Some seasons could not be loaded ({seasonLoadIssues.join(', ')}). This record book currently includes {seasons.length - seasonLoadIssues.length} of {seasons.length} seasons.
+      </div>
+    {/if}
     <div class="margins-grid">
       <section class="block">
         <div class="block-head"><h2 class="block-title">Regular Season — Highest Team Scores</h2><span class="block-sub">Top 10 completed regular-season weeks</span></div>
