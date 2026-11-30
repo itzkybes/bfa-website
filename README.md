@@ -15,7 +15,7 @@ from Sleeper and cached in the browser.
 | Route             | What you'll find                                                |
 | ----------------- | --------------------------------------------------------------- |
 | `/`               | BFA hero, "Rando Player" spotlight, and filterable Recent Transactions (trades, waivers, free agents) |
-| `/rosters`        | Single-team **Owner Hub** — career stats, Franchise Records, starters / bench / taxi |
+| `/rosters`        | Single-team **Owner Hub** — career stats, Franchise Records, starters / bench / IR / taxi |
 | `/standings`      | Regular-season + playoff records with weekly PF trend sparklines and the Regular Season MVP Race |
 | `/matchups`       | **Weekly Recap** — Top 3 Performances, Biggest Blowout, Closest Game, Highest-Scoring Matchup, Bust of the Week, plus head-to-head cards |
 | `/power-rankings` | Rolling four-week form: W-L, average score, margin, score trend, and movement |
@@ -23,6 +23,7 @@ from Sleeper and cached in the browser.
 | `/records-team`   | All-time team records, biggest blowouts/nailbiters, and head-to-head matrix |
 | `/records-player` | Season MVPs, All-Time MVP Awards, All-Time Best Player by Team, and cumulative Regular Season / Playoffs scoring leaders by franchise |
 | `/honor-hall`     | Champions, Biggest Loser, three MVPs, and final standings |
+| `/rules`          | Official BFA scoring values, live roster-slot layout, and league rules |
 | `/admin/generate-season-matchups` | Browser-based season snapshot utility |
 
 ### Site map
@@ -68,6 +69,70 @@ flowchart LR
     classDef admin stroke-dasharray: 4 3
     class gen,lookup admin
 ```
+
+## Official BFA league rules
+
+### Scoring values
+
+The Rules page displays the official BFA fantasy-points values below. Positive values add to a player's score; negative values subtract from it.
+
+| Category | Points |
+| --- | ---: |
+| Points scored | +0.70 |
+| Rebound | +1.00 |
+| Assist | +1.00 |
+| Steal | +2.00 |
+| Block | +2.00 |
+| Turnover | -1.50 |
+| Field goal made | +0.25 |
+| Free throw missed | -0.05 |
+| 3-point shot made | +0.50 |
+| Double-double | +2.00 |
+| Triple-double | +3.00 |
+| 40+ points bonus | +2.00 |
+| 50+ points bonus | +3.00 |
+| 14+ assists bonus | +4.00 |
+| 20+ rebounds bonus | +4.00 |
+| Technical foul | +0.69 |
+| Flagrant foul | -1.00 |
+| Personal foul | -0.25 |
+
+### League format and playoffs
+
+- BFA is a head-to-head fantasy basketball league. Weekly matchups are decided by the combined fantasy points from each team's selected starting lineup.
+- Eight teams qualify for the championship bracket. The other three teams play in the Toilet Bowl to determine the league's Biggest Loser.
+- The playoffs consist of three rounds, with one week per round.
+- Points For is the regular-season standings tiebreaker.
+
+### Dynasty and keeper format
+
+BFA is a dynasty/keeper hybrid. The league operates as a dynasty league, with a keeper draft held every three years. At each keeper draft, every team keeps five players plus one eligible rookie who was drafted in the league since the previous keeper draft.
+
+**Example three-year cycle (assuming a keeper draft takes place in 2026):**
+
+| Year | Format |
+| --- | --- |
+| 2026 | Keeper draft establishes the new three-year cycle. |
+| 2027 | Dynasty season; teams continue building their rosters. |
+| 2028 | Dynasty season; teams continue building their rosters. |
+| 2029 | Next keeper draft. Each team keeps five players plus one eligible rookie drafted during the 2026–2028 cycle. |
+| 2030–2031 | Dynasty seasons in the next cycle. |
+| 2032 | Next three-year keeper draft; the rookie exception is based on players drafted during 2029–2031. |
+
+Drafts are conducted asynchronously through Sleeper, with a 24-hour timer for each pick.
+
+### Free agency and trades
+
+- Free agents are acquired through FAAB bidding. Every team starts with a $50 FAAB budget.
+- The trade deadline is Week 17.
+- Once accepted, trades normally take three days to process.
+- For a trade accepted at the deadline, the commissioner may push it through early once the league approves it.
+
+### Roster setup
+
+- Each team's starting lineup and bench slot counts follow the active Sleeper roster-position configuration. The Rules page displays the exact position slots and counts from the league settings.
+- Every team has two IR slots. Day-to-Day players are eligible to be placed in an IR slot.
+- Every team has two taxi slots. Any player may be placed on taxi, provided the assignment is set before the season begins.
 
 ### Three different MVPs, three different definitions
 
