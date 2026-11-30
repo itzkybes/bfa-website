@@ -417,6 +417,9 @@
 
         <label for="week" class="visually-hidden">Week</label>
         <select id="week" on:change={onWeekChange} value={selectedWeek} data-testid="matchups-week-select">
+          {#if !weekOptions.regular?.length && !weekOptions.playoffs?.length}
+            <option value={selectedWeek} disabled>No completed weeks yet</option>
+          {/if}
           {#if weekOptions.regular?.length}
             <optgroup label="Regular Season">
               {#each weekOptions.regular as w}
