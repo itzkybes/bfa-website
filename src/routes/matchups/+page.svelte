@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
-  import { getSeasonsChain, BASE_LEAGUE_ID, pickActiveLeague, getPlayersNba, playerHeadshot } from '$lib/api';
+  import { getSeasonsChain, getLeague, BASE_LEAGUE_ID, pickActiveLeague, getPlayersNba, playerHeadshot } from '$lib/api';
   import { computeMatchupsForLeagueWeek, starterPointsByPid } from '$lib/compute';
   import SkeletonLoader from '$lib/components/SkeletonLoader.svelte';
   import ErrorBoundary from '$lib/components/ErrorBoundary.svelte';
@@ -15,6 +15,7 @@
   let seasons = [];
   let selectedSeason = null;     // season number or league_id string
   let selectedLeagueId = null;
+  let selectedSeasonFormat = null;
   let selectedWeek = 1;
   let playoffStart = null;
   let playoffEnd = null;
@@ -153,8 +154,15 @@
     selectedSeason = selected.season ?? selected.league_id;
     selectedLeagueId = String(selected.league_id);
 
-    const format = getSeasonFormat(selected.season);
-    const maxWeek = format?.playoffEnd ?? 25;
+    const leagueMeta = await getLeague(selectedLeagueId).catch(() => null);
+    selectedSeasonFormat = getSeasonFormat(selected.season, leagueMeta?.settings);
+    if (!selectedSeasonFormat) {
+      throw new Error(
+        `The season format for ${selected.season || selectedLeagueId} is unavailable. Check Sleeper's playoff settings or the BFA season-format configuration.`
+      );
+    }
+
+    const maxWeek = selectedSeasonFormat.playoffEnd;
     selectedWeek = Number.isInteger(urlWeek) && urlWeek >= 1 && urlWeek <= maxWeek
       ? urlWeek
       : 1;
@@ -172,7 +180,7 @@
     const seasonRecord = seasons.find((s) =>
       String(s.league_id) === String(selectedLeagueId)
     );
-    const seasonFormat = getSeasonFormat(seasonRecord?.season);
+    const seasonFormat = selectedSeasonFormat || getSeasonFormat(seasonRecord?.season);
     const startFromSnapshot = Number(snap.playoffStart);
     const endFromSnapshot = Number(snap.playoffEnd);
     const nextStart = Number.isInteger(startFromSnapshot) && startFromSnapshot > 1
@@ -283,13 +291,12 @@
   async function prefetchSeason(leagueId, playoffStartLocal = null) {
     if (!leagueId || selectedLeagueId !== leagueId) return;
     const seasonRecord = seasons.find((s) => String(s.league_id) === String(leagueId));
-    const seasonFormat = getSeasonFormat(seasonRecord?.season);
+    const seasonFormat = selectedSeasonFormat || getSeasonFormat(seasonRecord?.season);
     const startFromSnapshot = Number(playoffStartLocal);
     const playoffStartForSeason = Number.isInteger(startFromSnapshot) && startFromSnapshot > 1
       ? startFromSnapshot
       : seasonFormat?.playoffStart;
-    const playoffEndForSeason = seasonFormat?.playoffEnd ??
-      (Number.isInteger(playoffStartForSeason) ? playoffStartForSeason + 2 : null);
+    const playoffEndForSeason = seasonFormat?.playoffEnd;
     if (!Number.isInteger(playoffEndForSeason) || playoffEndForSeason < 1) return;
 
     const weeks = Array.from({ length: playoffEndForSeason }, (_, i) => i + 1);
@@ -326,17 +333,30 @@
     );
     if (!found) return;
 
+    const nextLeagueId = String(found.league_id);
+    const leagueMeta = await getLeague(nextLeagueId).catch(() => null);
+    const nextFormat = getSeasonFormat(found.season, leagueMeta?.settings);
+    if (!nextFormat) {
+      error = new Error(
+        `The season format for ${found.season || nextLeagueId} is unavailable. Check Sleeper's playoff settings or the BFA season-format configuration.`
+      );
+      return;
+    }
+
     selectedSeason = found.season ?? found.league_id;
-    selectedLeagueId = String(found.league_id);
+    selectedLeagueId = nextLeagueId;
+    selectedSeasonFormat = nextFormat;
     selectedWeek = 1;
     completedThroughWeek = null;
     playoffStart = null;
     playoffEnd = null;
+    weekOptions = { regular: [], playoffs: [] };
+    fetchInFlight = null;
     goto(`?season=${encodeURIComponent(value)}&week=1`, { replaceState: true });
 
     await loadMatchups();
     // Wait for the selected season's own snapshot before using its week range.
-    if (selectedLeagueId === String(found.league_id)) {
+    if (selectedLeagueId === nextLeagueId) {
       await prefetchSeason(selectedLeagueId, playoffStart);
     }
   }
