@@ -74,7 +74,7 @@ flowchart LR
 
 ### Scoring values
 
-The Rules page displays the official BFA fantasy-points values below. Positive values add to a player's score; negative values subtract from it.
+The Rules page displays the official BFA fantasy-points values below. Positive values add to a player's score; negative values subtract from it. These are the documented BFA values; Sleeper still applies the live league scoring configuration, which is not changed by this documentation update.
 
 | Category | Points |
 | --- | ---: |
@@ -130,7 +130,7 @@ Drafts are conducted asynchronously through Sleeper, with a 24-hour timer for ea
 
 ### Roster setup
 
-- Each team's starting lineup and bench slot counts follow the active Sleeper roster-position configuration. The Rules page displays the exact position slots and counts from the league settings.
+- Each team's weekly starting lineup uses nine starters. The exact position slots and bench depth follow the active Sleeper roster-position configuration and are displayed on the Rules page.
 - Every team has two IR slots. Day-to-Day players are eligible to be placed in an IR slot.
 - Every team has two taxi slots. Any player may be placed on taxi, provided the assignment is set before the season begins.
 
