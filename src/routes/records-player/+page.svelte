@@ -10,6 +10,7 @@
 
   let loading = true;
   let error = null;
+  let seasonLoadIssues = [];
   let seasonsResults = [];
   let allTimeBestByTeam = [];
   let allTimeScoringByTeam = [];
@@ -34,6 +35,8 @@
     loading = true; error = null;
     try {
       const { seasons: chain } = await getSeasonsChain(BASE_LEAGUE_ID);
+      if (!Array.isArray(chain) || chain.length === 0) throw new Error('No BFA seasons are currently available from Sleeper.');
+      seasonLoadIssues = [];
       const active = pickActiveLeague(chain);
       const latest = active || (chain.length ? chain[chain.length - 1] : null);
 
@@ -67,6 +70,7 @@
 
       // For each season, compute standings (which already collects matchups) then derive MVPs
       const allResults = await Promise.all(chain.map(async (s) => {
+        try {
         const standings = await computeStandingsForLeague(s.league_id);
         const playoffStart = standings.playoffStart;
         const playoffEnd = standings.playoffEnd;
@@ -139,10 +143,15 @@
           playoffByPlayer,
           regularByPlayer
         };
+        } catch (seasonError) {
+          console.warn('[PlayerRecords] season unavailable', s.season, seasonError);
+          return { unavailableSeason: String(s.season || s.league_id) };
+        }
       }));
 
       playersMap = await playersPromise;
-      seasonsResults = allResults;
+      seasonLoadIssues = allResults.filter((row) => row?.unavailableSeason).map((row) => row.unavailableSeason);
+      seasonsResults = allResults.filter((row) => row && !row.unavailableSeason);
       // resolve player names now that playersMap is loaded, and overlay each
       // per-season MVP's roster_meta with the manager's CURRENT meta so the
       // tinted MVP cards always pick up today's franchise logo color (and
@@ -332,6 +341,11 @@
   {:else if error}
     <ErrorBoundary {error} onRetry={loadAll} context="player records" />
   {:else}
+    {#if seasonLoadIssues.length}
+      <div class="data-warning" role="status">
+        Some seasons could not be loaded ({seasonLoadIssues.join(', ')}). Player records below include only the seasons that loaded successfully.
+      </div>
+    {/if}
     <section class="block" data-testid="season-mvps">
       <SectionHeader compact title="Season MVPs" description="Newest season first · regular season, playoffs, and finals" />
       {#if seasonMvpRows.length}
