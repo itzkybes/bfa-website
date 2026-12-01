@@ -104,12 +104,16 @@ The Rules page displays the official BFA fantasy-points values below. Positive v
 - **Championship bracket:** Four opening-round matchups lead to two semifinals. The final round decides 1st/2nd and 3rd/4th; the first-round teams outside the semifinals play through placement games that decide 5th–8th.
 - **Six-team Toilet Bowl:** The six teams outside the championship bracket compete in a separate three-round bracket. Teams that lose move on through the next round of the Toilet Bowl path. The bracket determines all six final placements, 9th through 14th, with the last-place finisher named the league's Biggest Loser.
 - Each bracket runs for three rounds, with one week per round. The Honor Hall page shows each season's championship bracket, Toilet Bowl, and consolation / placement games.
+- **Toilet Bowl scoring:** Each Toilet Bowl matchup uses the team's best possible valid lineup for that week: the highest-scoring legal combination of lineup-eligible players on its roster, rather than only the manager-submitted starters. Regular-season and Championship Bracket matchups continue to use the manager's selected starters.
+- **Postseason ties:** In a Championship Bracket tie, the higher regular-season seed advances or receives the better placement. In a Toilet Bowl tie, the higher regular-season seed receives the better final placement (closer to 9th than 14th) instead of advancing deeper toward last place.
 - **Historical exception:** 2022 used a six-team championship bracket and an eight-team Toilet Bowl. Honor Hall retains that season's original format.
 - Points For is the regular-season standings tiebreaker.
 
 ### Dynasty and keeper format
 
 BFA is a dynasty/keeper hybrid. The league operates as a dynasty league, with a keeper draft held every three years. At each keeper draft, every team keeps five players plus one eligible rookie who was drafted in the league since the previous keeper draft.
+
+The commissioner announces the keeper submission deadline before each keeper draft. Managers must submit their five keepers and one eligible rookie by that deadline; late or missing selections are handled by the commissioner before the draft begins. Rookie eligibility is based on the player's original BFA draft year during the keeper cycle. A player remains eligible if acquired by trade, provided the original BFA draft year falls within that cycle.
 
 **Example three-year cycle (2022 is the first keeper draft):**
 
@@ -134,8 +138,8 @@ Drafts are conducted asynchronously through Sleeper, with a 24-hour timer for ea
 ### Roster setup
 
 - Each team's weekly starting lineup uses nine starters. The exact position slots and bench depth follow the active Sleeper roster-position configuration and are displayed on the Rules page.
-- Every team has two IR slots. Day-to-Day players are eligible to be placed in an IR slot.
-- Every team has two taxi slots. Any player may be placed on taxi, provided the assignment is set before the season begins.
+- Every team has two IR slots. Day-to-Day players are eligible to be placed in an IR slot. If a player loses IR eligibility, the manager must move them to the active roster or drop them before making additional roster moves.
+- Every team has two taxi slots. Any player may be assigned to taxi before the season begins. Taxi assignments lock when the season starts; a player may be promoted to the active roster, but cannot be returned to taxi during that season.
 
 ### Three different MVPs, three different definitions
 
