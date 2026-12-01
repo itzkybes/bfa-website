@@ -121,7 +121,7 @@
         <div><span class="section-kicker">01 · Team setup</span><h2 class="block-title">Roster Configuration</h2></div>
         <span class="meta-line">Active Sleeper roster settings</span>
       </div>
-      <p class="section-intro">Each weekly matchup uses nine selected starters. The position mix and bench depth below follow the active Sleeper league settings.</p>
+      <p class="section-intro">Regular-season and Championship Bracket matchups use nine selected starters. Toilet Bowl matchup scores use each team's best possible valid lineup for the week, selected from all lineup-eligible players on that team's roster.</p>
       {#if rosterSlots.length}
         <div class="slots">
           {#each rosterSlots as s}
@@ -132,8 +132,8 @@
         </div>
       {/if}
       <div class="roster-policies">
-        <div class="policy-item"><span class="policy-count">2</span><div><span class="policy-title">IR slots</span><p>Day-to-Day players are eligible for IR.</p></div></div>
-        <div class="policy-item"><span class="policy-count">2</span><div><span class="policy-title">Taxi slots</span><p>Any player may use taxi, but assignments must be set before the season starts.</p></div></div>
+        <div class="policy-item"><span class="policy-count">2</span><div><span class="policy-title">IR slots</span><p>Day-to-Day players are eligible. If a player loses IR eligibility, the manager must move them to the active roster or drop them before making additional roster moves.</p></div></div>
+        <div class="policy-item"><span class="policy-count">2</span><div><span class="policy-title">Taxi slots</span><p>Any player may be assigned before the season starts. Taxi assignments lock when the season begins; players can be promoted, but cannot be returned to taxi that season.</p></div></div>
       </div>
     </section>
 
@@ -169,7 +169,7 @@
         <div><span class="section-kicker">03 · How the season works</span><h2 class="block-title">Regular Season &amp; Playoffs</h2></div>
         <span class="meta-line">{seasonFormat ? `${seasonFormat.regularSeasonWeeks}-week regular season` : 'Season length follows Sleeper settings'}</span>
       </div>
-      <p class="section-intro">Teams compete head-to-head each week. The weekly score is based on the selected games from the nine players in each starting lineup.</p>
+      <p class="section-intro">Teams compete head-to-head each week. Regular-season and Championship Bracket scores use the selected starters; Toilet Bowl matchup scores use each team's best possible valid lineup for that week.</p>
       <div class="competition-grid">
         <div class="competition-card" data-testid="championship-bracket">
           <span class="competition-number">8 teams</span><h3>Championship Bracket</h3>
@@ -178,11 +178,11 @@
         </div>
         <div class="competition-card" data-testid="toilet-bowl-bracket">
           <span class="competition-number">6 teams</span><h3>Toilet Bowl</h3>
-          <p>The six teams outside the championship bracket compete in the Toilet Bowl. Teams that lose move on through the next round of the Toilet Bowl path, with the bracket settling every team's final position from 9th through 14th. The team that finishes last is crowned the Biggest Loser.</p>
+          <p>The six teams outside the championship bracket compete in the Toilet Bowl. Teams that lose move on through the next round of the Toilet Bowl path, with the bracket settling every team's final position from 9th through 14th. The team that finishes last is crowned the Biggest Loser. Toilet Bowl scores are calculated using each team's best possible valid lineup: the highest-scoring legal combination of lineup-eligible players on its roster that week, not just the manager-submitted starters.</p>
           <span class="competition-foot">3 rounds · 1 week each · 9th–14th place</span>
         </div>
       </div>
-      <p class="rules-note">Points For is the regular-season standings tiebreaker.</p>
+      <p class="rules-note">Points For is the regular-season standings tiebreaker. If a Championship Bracket matchup ends tied, the higher regular-season seed advances or receives the better placement. If a Toilet Bowl matchup ends tied, the higher regular-season seed receives the better final placement (closer to 9th than 14th), rather than advancing deeper toward last place.</p>
       <p class="bracket-link-wrap"><a class="bracket-link" href="/honor-hall">Explore the season-by-season brackets in Honor Hall</a><span>See the championship path, Toilet Bowl, and consolation placement games.</span></p>
       <p class="history-note">Historical format: 2022 used a six-team championship bracket and an eight-team Toilet Bowl. The current 8/6 split has been in place since 2023; Honor Hall preserves each season’s bracket.</p>
     </section>
@@ -204,6 +204,10 @@
             <tr><td>2028</td><td><span class="cycle-tag">Keeper draft</span></td><td>Keep 5 players + 1 eligible rookie drafted during 2025–2027.</td></tr>
           </tbody>
         </table>
+      </div>
+      <div class="transactions-grid keeper-policy-grid">
+        <div class="transaction-card"><span class="section-kicker">Keeper deadline</span><h3>Submit before the draft</h3><p>The commissioner announces the keeper submission deadline before each keeper draft. Managers must submit five keepers and one eligible rookie by that deadline; late or missing selections are handled by the commissioner before the draft begins.</p></div>
+        <div class="transaction-card"><span class="section-kicker">Rookie eligibility</span><h3>Original BFA draft year</h3><p>An eligible rookie must have been drafted in the BFA league after the previous keeper draft and before the current keeper draft. Eligibility follows the player's original BFA draft year, so acquiring the player in a trade does not remove eligibility.</p></div>
       </div>
       <div class="draft-timer"><span class="timer-number">24h</span><div><span class="policy-title">Asynchronous draft clock</span><p>Drafts run through Sleeper. Each pick has a 24-hour timer, so managers do not need to be online at the same time.</p></div></div>
     </section>
