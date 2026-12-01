@@ -178,8 +178,8 @@
         </div>
         <div class="competition-card" data-testid="toilet-bowl-bracket">
           <span class="competition-number">6 teams</span><h3>Toilet Bowl</h3>
-          <p>The two highest Toilet Bowl seeds receive first-round byes. The other four teams play two opening games; those winners join the bye teams in the semifinals, while the opening-game losers meet for 5th/6th place. The final round decides the Toilet Bowl title and 3rd/4th place.</p>
-          <span class="competition-foot">3 rounds · 1 week each · all 6 places decided</span>
+          <p>The six teams outside the championship bracket compete in the Toilet Bowl. Teams that lose move on through the next round of the Toilet Bowl path, with the bracket settling every team's final position from 9th through 14th. The team that finishes last is crowned the Biggest Loser.</p>
+          <span class="competition-foot">3 rounds · 1 week each · 9th–14th place</span>
         </div>
       </div>
       <p class="rules-note">Points For is the regular-season standings tiebreaker.</p>
