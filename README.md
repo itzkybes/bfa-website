@@ -15,7 +15,7 @@ from Sleeper and cached in the browser.
 | Route             | What you'll find                                                |
 | ----------------- | --------------------------------------------------------------- |
 | `/`               | BFA hero, "Rando Player" spotlight, and filterable Recent Transactions (trades, waivers, free agents) |
-| `/rosters`        | Single-team **Owner Hub** — career stats, Franchise Records, starters / bench / taxi |
+| `/rosters`        | Single-team **Owner Hub** — career stats, Franchise Records, starters / bench / IR / taxi |
 | `/standings`      | Regular-season + playoff records with weekly PF trend sparklines and the Regular Season MVP Race |
 | `/matchups`       | **Weekly Recap** — Top 3 Performances, Biggest Blowout, Closest Game, Highest-Scoring Matchup, Bust of the Week, plus head-to-head cards |
 | `/power-rankings` | Rolling four-week form: W-L, average score, margin, score trend, and movement |
@@ -23,6 +23,7 @@ from Sleeper and cached in the browser.
 | `/records-team`   | All-time team records, biggest blowouts/nailbiters, and head-to-head matrix |
 | `/records-player` | Season MVPs, All-Time MVP Awards, All-Time Best Player by Team, and cumulative Regular Season / Playoffs scoring leaders by franchise |
 | `/honor-hall`     | Champions, Biggest Loser, three MVPs, and final standings |
+| `/rules`          | Official BFA scoring values, live roster-slot layout, and league rules |
 | `/admin/generate-season-matchups` | Browser-based season snapshot utility |
 
 ### Site map
@@ -68,6 +69,89 @@ flowchart LR
     classDef admin stroke-dasharray: 4 3
     class gen,lookup admin
 ```
+
+## Official BFA league rules
+
+### Scoring values
+
+The Rules page displays the official BFA fantasy-points values below. Positive values add to a player's score; negative values subtract from it. These are the documented BFA values; Sleeper still applies the live league scoring configuration, which is not changed by this documentation update.
+
+**Common box-score events (roughly most frequent first)**
+
+| Category | Points |
+| --- | ---: |
+| Points scored | +0.70 |
+| Rebound | +1.00 |
+| Assist | +1.00 |
+| Field goal made | +0.25 |
+| 3-point shot made | +0.50 |
+| Turnover | -1.50 |
+| Personal foul | -0.25 |
+| Free throw missed | -0.05 |
+| Steal | +2.00 |
+| Block | +2.00 |
+
+**Milestone bonuses (more attainable before rarer thresholds)**
+
+| Category | Points |
+| --- | ---: |
+| Double-double | +2.00 |
+| 40+ points bonus | +2.00 |
+| Triple-double | +3.00 |
+| 50+ points bonus | +3.00 |
+| 20+ rebounds bonus | +4.00 |
+| 14+ assists bonus | +4.00 |
+
+**Rare foul events**
+
+| Category | Points |
+| --- | ---: |
+| Technical foul | +0.69 |
+| Flagrant foul | -1.00 |
+
+### League format and playoffs
+
+- BFA is a head-to-head fantasy basketball league. Weekly matchups are decided by the combined fantasy points from each team's selected starting lineup.
+- **Current format (2023 onward):** Eight teams qualify for the championship bracket and the other six enter the Toilet Bowl. Together, the two brackets determine every team's final placement.
+- **Championship bracket:** Four opening-round matchups lead to two semifinals. The final round decides 1st/2nd and 3rd/4th; the first-round teams outside the semifinals play through placement games that decide 5th–8th.
+- **Six-team Toilet Bowl:** The six teams outside the championship bracket compete in a separate three-round bracket. Teams that lose move on through the next round of the Toilet Bowl path. The bracket determines all six final placements, 9th through 14th, with the last-place finisher named the league's Biggest Loser.
+- Each bracket runs for three rounds, with one week per round. The Honor Hall page shows each season's championship bracket, Toilet Bowl, and consolation / placement games.
+- **Toilet Bowl scoring:** Each Toilet Bowl matchup uses the team's best possible valid lineup for that week: the highest-scoring legal combination of lineup-eligible players on its roster, rather than only the manager-submitted starters. Regular-season and Championship Bracket matchups continue to use the manager's selected starters.
+- **Postseason ties:** In a Championship Bracket tie, the higher regular-season seed advances or receives the better placement. In a Toilet Bowl tie, the higher regular-season seed receives the better final placement (closer to 9th than 14th) instead of advancing deeper toward last place.
+- **Historical exception:** 2022 used a six-team championship bracket and an eight-team Toilet Bowl. Honor Hall retains that season's original format.
+- Points For is the regular-season standings tiebreaker.
+
+### Dynasty and keeper format
+
+BFA is a dynasty/keeper hybrid. The league operates as a dynasty league, with a keeper draft held every three years. At each keeper draft, every team keeps five players plus one eligible rookie who was drafted in the league since the previous keeper draft.
+
+The commissioner announces the keeper submission deadline before each keeper draft. Managers must submit their five keepers and one eligible rookie by that deadline; late or missing selections are handled by the commissioner before the draft begins. Rookie eligibility is based on the player's original BFA draft year during the keeper cycle. A player remains eligible if acquired by trade, provided the original BFA draft year falls within that cycle.
+
+**Example three-year cycle (2022 is the first keeper draft):**
+
+| Year | Format |
+| --- | --- |
+| 2022 | First keeper draft; establishes the starting point for this example cycle. |
+| 2023–2024 | Dynasty seasons; teams build and maintain their rosters. |
+| 2025 | Next keeper draft. Each team keeps five players plus one eligible rookie drafted during 2022–2024. |
+| 2026–2027 | Dynasty seasons; teams build and maintain their rosters. |
+| 2028 | Next keeper draft. Each team keeps five players plus one eligible rookie drafted during 2025–2027. |
+
+Drafts are conducted asynchronously through Sleeper, with a 24-hour timer for each pick.
+
+### Free agency and trades
+
+- Free agents are acquired through FAAB bidding. Every team starts with a $50 FAAB budget.
+- The trade deadline is Week 17.
+- Once accepted, trades normally take three days to process.
+- A player may be traded between the same two teams only once during a given season/offseason; a second trade involving that player and the same pair of teams is not allowed until the next season.
+- For a trade accepted at the deadline, the commissioner may push it through early once the league approves it.
+
+### Roster setup
+
+- Each team's weekly starting lineup uses nine starters. The exact position slots and bench depth follow the active Sleeper roster-position configuration and are displayed on the Rules page.
+- Every team has two IR slots. Day-to-Day players are eligible to be placed in an IR slot. If a player loses IR eligibility, the manager must move them to the active roster or drop them before making additional roster moves.
+- Every team has two taxi slots. Any player may be assigned to taxi before the season begins. Taxi assignments lock when the season starts; a player may be promoted to the active roster, but cannot be returned to taxi during that season.
 
 ### Three different MVPs, three different definitions
 
