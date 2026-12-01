@@ -76,26 +76,38 @@ flowchart LR
 
 The Rules page displays the official BFA fantasy-points values below. Positive values add to a player's score; negative values subtract from it. These are the documented BFA values; Sleeper still applies the live league scoring configuration, which is not changed by this documentation update.
 
+**Common box-score events (roughly most frequent first)**
+
 | Category | Points |
 | --- | ---: |
 | Points scored | +0.70 |
 | Rebound | +1.00 |
 | Assist | +1.00 |
+| Field goal made | +0.25 |
+| 3-point shot made | +0.50 |
+| Turnover | -1.50 |
+| Personal foul | -0.25 |
+| Free throw missed | -0.05 |
 | Steal | +2.00 |
 | Block | +2.00 |
-| Turnover | -1.50 |
-| Field goal made | +0.25 |
-| Free throw missed | -0.05 |
-| 3-point shot made | +0.50 |
+
+**Milestone bonuses (more attainable before rarer thresholds)**
+
+| Category | Points |
+| --- | ---: |
 | Double-double | +2.00 |
-| Triple-double | +3.00 |
 | 40+ points bonus | +2.00 |
+| Triple-double | +3.00 |
 | 50+ points bonus | +3.00 |
-| 14+ assists bonus | +4.00 |
 | 20+ rebounds bonus | +4.00 |
+| 14+ assists bonus | +4.00 |
+
+**Rare foul events**
+
+| Category | Points |
+| --- | ---: |
 | Technical foul | +0.69 |
 | Flagrant foul | -1.00 |
-| Personal foul | -0.25 |
 
 ### League format and playoffs
 
