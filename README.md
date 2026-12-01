@@ -128,6 +128,7 @@ Drafts are conducted asynchronously through Sleeper, with a 24-hour timer for ea
 - Free agents are acquired through FAAB bidding. Every team starts with a $50 FAAB budget.
 - The trade deadline is Week 17.
 - Once accepted, trades normally take three days to process.
+- A player may be traded between the same two teams only once during a given season/offseason; a second trade involving that player and the same pair of teams is not allowed until the next season.
 - For a trade accepted at the deadline, the commissioner may push it through early once the league approves it.
 
 ### Roster setup
