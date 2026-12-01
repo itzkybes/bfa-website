@@ -102,7 +102,7 @@ The Rules page displays the official BFA fantasy-points values below. Positive v
 - BFA is a head-to-head fantasy basketball league. Weekly matchups are decided by the combined fantasy points from each team's selected starting lineup.
 - **Current format (2023 onward):** Eight teams qualify for the championship bracket and the other six enter the Toilet Bowl. Together, the two brackets determine every team's final placement.
 - **Championship bracket:** Four opening-round matchups lead to two semifinals. The final round decides 1st/2nd and 3rd/4th; the first-round teams outside the semifinals play through placement games that decide 5th–8th.
-- **Six-team Toilet Bowl:** The top two seeds receive first-round byes. The other four teams play two opening games; the winners advance to face the bye teams in the semifinals, while the opening-game losers play for 5th/6th within the Toilet Bowl. The final round decides the Toilet Bowl title (the league's Biggest Loser) and 3rd/4th place.
+- **Six-team Toilet Bowl:** The six teams outside the championship bracket compete in a separate three-round bracket. Teams that lose move on through the next round of the Toilet Bowl path. The bracket determines all six final placements, 9th through 14th, with the last-place finisher named the league's Biggest Loser.
 - Each bracket runs for three rounds, with one week per round. The Honor Hall page shows each season's championship bracket, Toilet Bowl, and consolation / placement games.
 - **Historical exception:** 2022 used a six-team championship bracket and an eight-team Toilet Bowl. Honor Hall retains that season's original format.
 - Points For is the regular-season standings tiebreaker.
