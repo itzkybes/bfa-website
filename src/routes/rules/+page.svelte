@@ -214,7 +214,7 @@
       </div>
       <div class="transactions-grid">
         <div class="transaction-card"><span class="section-kicker">Free agency</span><h3>$50 FAAB budget</h3><p>Free agents are acquired through FAAB bidding. Every team starts each season with $50 to spend.</p></div>
-        <div class="transaction-card"><span class="section-kicker">Trading</span><h3>Week 17 deadline</h3><p>Accepted trades normally take three days to process. At the deadline, the commissioner may push a trade through early after the league approves it.</p></div>
+        <div class="transaction-card"><span class="section-kicker">Trading</span><h3>Week 17 deadline</h3><p>Accepted trades normally take three days to process. At the deadline, the commissioner may push a trade through early after the league approves it. A player may be traded between the same two teams only once during a given season/offseason; a second trade involving that player and the same pair of teams is not allowed until the next season.</p></div>
       </div>
     </section>
 
