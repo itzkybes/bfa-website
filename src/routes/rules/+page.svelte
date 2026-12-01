@@ -69,13 +69,8 @@
       if (!groups[group]) groups[group] = [];
       groups[group].push({ key, label: labelForScoringKey(key), value });
     }
-    // Sort each group: positives first (desc), then negatives (asc).
-    for (const g of Object.keys(groups)) {
-      groups[g].sort((a, b) => {
-        if ((a.value >= 0) !== (b.value >= 0)) return a.value >= 0 ? -1 : 1;
-        return Math.abs(b.value) - Math.abs(a.value);
-      });
-    }
+    // BFA_SCORING_RULES is ordered for display: common events first,
+    // followed by milestone bonuses and rare foul events. Preserve that order.
     return groups;
   }
 
@@ -142,10 +137,11 @@
         <div><span class="section-kicker">02 · Earning points</span><h2 class="block-title">Scoring System</h2></div>
         <span class="meta-line">Official BFA values</span>
       </div>
+      <p class="section-intro scoring-intro">Scoring categories are organized roughly by how often they occur: common box-score events first, milestone bonuses next, and rare foul events last.</p>
       <div class="scoring-grid">
         {#each GROUP_ORDER as g}
           {#if groupedScoring[g]?.length}
-            <div class="scoring-group" data-testid={`scoring-group-${g}`}>
+            <div class="scoring-group" class:wide-group={g === 'common'} data-testid={`scoring-group-${g}`}>
               <div class="group-title">{GROUP_LABELS[g]}</div>
               <table class="bfa-table scoring-table" aria-label={`${GROUP_LABELS[g]} scoring values`}>
                 <thead><tr><th scope="col">Category</th><th scope="col" class="points-heading">Points</th></tr></thead>
@@ -247,6 +243,8 @@
   .policy-title { display: block; color: var(--text-primary); font-size: .82rem; font-weight: 700; }
   .policy-item p, .draft-timer p { color: var(--text-secondary); font-size: .77rem; line-height: 1.38; margin: .12rem 0 0; }
   .scoring-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; }
+  .scoring-group.wide-group { grid-column: 1 / -1; }
+  .scoring-intro { margin-bottom: .65rem; }
   .scoring-group { background: var(--surface-2); border: 1px solid var(--border-subtle); border-radius: var(--r-sm); padding: .62rem .78rem .68rem; min-width: 0; }
   .group-title { color: var(--brand); font-size: .65rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; border-bottom: 1px solid var(--border-subtle); padding-bottom: .35rem; margin-bottom: .28rem; }
   .scoring-table { width: 100%; table-layout: fixed; font-size: .81rem; }
